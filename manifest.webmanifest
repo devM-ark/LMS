@@ -1,5 +1,5 @@
 {
-  "name": "Manalo's Lending Company — Loan Monitoring",
+  "name": "Loan Monitoring System",
   "short_name": "Loan Monitor",
   "description": "Loan monitoring system for Manalo's Lending Company. Works offline and syncs when you are back online.",
   "start_url": "./",
