@@ -268,8 +268,12 @@ function updateCutoffAuto(){
   const amt = Number(amtEl.value);
   const group = groupEl ? groupEl.value : 'Teachers';
   hint.style.display = 'none';
-  if(labelText) labelText.textContent = 'Amount per Cutoff (auto)';
+  if(labelText) labelText.textContent = 'Amount per Cutoff' + autoSuffix();
 
+  // Add-on Diminishing and Bonus Loan have no per-cutoff amount, so that box stays locked for everyone.
+  const noCutoffAmount = type === 'Add-on Diminishing' || isBonusLoanType(type);
+  cutoffInput.readOnly = !isAdmin() || noCutoffAmount;
+  cutoffInput.style.background = cutoffInput.readOnly ? '#EEF3F5' : '';
   if(type === 'Add-on Diminishing'){
     cutoffInput.value = '';
     cutoffInput.placeholder = 'N/A';
@@ -306,14 +310,14 @@ function updateCutoffAuto(){
   if(match){
     if(isMonthly){
       cutoffInput.value = match.AmountPerMonth || '';
-      if(labelText) labelText.textContent = 'Amount per Month (auto)';
+      if(labelText) labelText.textContent = 'Amount per Month' + autoSuffix();
       if(!match.AmountPerMonth){
         hint.textContent = 'This tier has no configured Amount Per Month yet — add one under Settings → Loan Types & Rates.';
         hint.style.display = 'block';
       }
     } else {
       cutoffInput.value = match.AmountPerCutoff ?? '';
-      if(labelText) labelText.textContent = 'Amount per Cutoff (auto)';
+      if(labelText) labelText.textContent = 'Amount per Cutoff' + autoSuffix();
     }
     const termInput = document.querySelector('#borrowerForm input[name="Term (Months)"]');
     if(termInput && match.TermMonths) termInput.value = match.TermMonths;
@@ -457,7 +461,22 @@ function refreshEditLoanAmountField(b){
   updateLockedFields();
 }
 
+/** Term and Amount per Cutoff are filled in automatically from Settings → Loan
+ *  Types & Rates. Admins and above may overwrite them for an individual loan;
+ *  regular staff see them locked. (The server enforces this too.) */
+function autoSuffix(){ return isAdmin() ? ' (auto-filled — you can edit)' : ' (auto)'; }
+function applyTermAmountEditable(){
+  const lock = !isAdmin();
+  const term = document.getElementById('borrowerTermInput');
+  const lbl = document.getElementById('termLabelText');
+  if(term){ term.readOnly = lock; term.style.background = lock ? '#EEF3F5' : ''; }
+  if(lbl) lbl.textContent = 'Term (Months)' + autoSuffix();
+  const cutoff = document.getElementById('borrowerCutoffInput');
+  if(cutoff){ cutoff.readOnly = lock; cutoff.style.background = lock ? '#EEF3F5' : ''; }
+}
+
 function openAddBorrowerModal(){
+  applyTermAmountEditable();
   const idField = document.getElementById('borrowerIdField');
   if(idField) idField.value = computeNextBorrowerId();
   refreshLoanTypeOptionsForGroup();
