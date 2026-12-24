@@ -464,7 +464,7 @@ function refreshEditLoanAmountField(b){
 /** Term and Amount per Cutoff are filled in automatically from Settings → Loan
  *  Types & Rates. Admins and above may overwrite them for an individual loan;
  *  regular staff see them locked. (The server enforces this too.) */
-function autoSuffix(){ return isAdmin() ? ' (auto-filled — you can edit)' : ' (auto)'; }
+function autoSuffix(){ return isAdmin() ? ' (auto)' : ' (auto)'; }
 function applyTermAmountEditable(){
   const lock = !isAdmin();
   const term = document.getElementById('borrowerTermInput');
