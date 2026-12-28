@@ -45,12 +45,140 @@ document.getElementById('paymentBorrowerResults')?.addEventListener('click', (e)
   document.getElementById('paymentBorrowerResults').classList.remove('show');
 });
 
+/* ===================== Add Payment: pick the due dates / loans being paid ===================== */
+
+let payLines = [];    // every tickable line currently on the screen
+
+const isPayOpen = x => !x['Renewed To'] && x.status !== 'Paid' && x.status !== 'Renewed';
+const todayISO = () => { const t = new Date(); return t.getFullYear() + '-' + String(t.getMonth()+1).padStart(2,'0') + '-' + String(t.getDate()).padStart(2,'0'); };
+const roundMoney = n => Math.round((Number(n) || 0) * 100) / 100;
+
+/** The open loans on this account — or, for a Group Loan, on the whole household —
+ *  main borrower first, one person's loans together. */
+function payableLoans(householdId){
+  const order = t => ({ 'Regular Loan':0, 'Amortized Loan':1, 'Add-on Diminishing':2, 'Other Loan':3 }[t] ?? (isBonusLoanType(t) ? 4 : 5));
+  const mainRank = x => String(x['Borrower ID']) === String(householdId) ? 0 : 1;
+  return (STATE?.borrowers||[])
+    .filter(x => isPayOpen(x) && String(x['Household ID'] || x['Borrower ID']) === String(householdId))
+    .sort((a, c) => (mainRank(a) - mainRank(c)) || (Number(a['Borrower ID']) - Number(c['Borrower ID'])) || (order(a['Loan Type']) - order(c['Loan Type'])));
+}
+
+/** The tickable lines for one loan. Regular/Amortized show their unpaid due dates; loans
+ *  with no schedule (Add-on, Bonus, Other Loan) get a single "pay any amount" line. */
+function payLinesFor(m){
+  const t = m['Loan Type'], today = todayISO();
+  const base = { borrowerId: m['Borrower ID'], name: `${m['Last Name']}, ${m['First Name']}`, loanType: t };
+  const lines = [];
+  if(t === 'Regular Loan' || t === 'Amortized Loan'){
+    const rows = m.dueSchedule || [];
+    const anyDue = rows.some(r => r.date <= today);
+    let nextTicked = false;
+    rows.forEach(r => {
+      const due = r.date <= today;
+      // Pre-tick what is due now (or, if nothing is due yet, just the next one).
+      const tick = due || (!anyDue && !nextTicked);
+      if(!due && !anyDue) nextTicked = true;
+      lines.push(Object.assign({}, base, { dueDate: r.date, label: fmtDate(r.date), amount: r.amount, paid: r.paid, remaining: r.remaining, overdue: due && r.date < today, checked: tick, pay: tick ? r.remaining : '' }));
+    });
+    if(t === 'Amortized Loan'){
+      lines.push(Object.assign({}, base, { dueDate: 'PRINCIPAL', label: 'Principal payment (optional)', amount: null, paid: 0, remaining: Number(m.balance) || 0, principal: true, checked: false, pay: '' }));
+    }
+  } else {
+    const bal = Number(m.balance) || 0;
+    const dueNow = ['Past Due','Due Today','Partially Paid'].indexOf(m.status) !== -1;
+    const label = t === 'Other Loan' ? 'Balance' : (m.nextDue ? 'Due ' + fmtDate(m.nextDue) : 'Balance');
+    lines.push(Object.assign({}, base, { dueDate: '', label, amount: bal, paid: 0, remaining: bal, free: true, loanStatus: m.status, checked: dueNow && t !== 'Other Loan', pay: (dueNow && t !== 'Other Loan') ? bal : '' }));
+  }
+  return lines;
+}
+
+/** Status shown for a line: what it WOULD be once the entered payment is recorded. */
+function payLineStatus(l){
+  const amt = Number(l.pay) || 0;
+  if(l.principal) return (l.checked && amt > 0) ? 'Paid' : '';
+  if(l.checked && amt > 0) return amt >= l.remaining - 0.005 ? 'Paid' : 'Partial';
+  if(l.free) return l.loanStatus === 'Active' ? 'Open' : (l.loanStatus || 'Open');
+  if(l.paid > 0) return 'Partial';
+  return l.overdue ? 'PAST DUE' : (l.dueDate <= todayISO() ? 'DUE' : 'Upcoming');
+}
+const payStatusClass = st => ({ 'Paid':'status-Active', 'Partial':'status-Nearly-Due', 'PAST DUE':'status-Past-Due', 'Past Due':'status-Past-Due', 'DUE':'status-Nearly-Due', 'Due Today':'status-Nearly-Due', 'Partially Paid':'status-Nearly-Due' }[st] || 'status-Active');
+
+function renderPayLines(){
+  const wrap = document.getElementById('payLoansWrap');
+  const body = document.getElementById('payLoansBody');
+  if(!payLines.length){
+    body.innerHTML = '<div class="empty">Nothing is waiting to be paid on this account.</div>';
+    wrap.style.display = '';
+    updatePayTotal();
+    return;
+  }
+  const groups = [];
+  payLines.forEach((l, i) => {
+    const k = l.borrowerId + '|' + l.loanType;
+    let g = groups.find(x => x.k === k);
+    if(!g){ g = { k, name: l.name, loanType: l.loanType, items: [] }; groups.push(g); }
+    g.items.push(i);
+  });
+  body.innerHTML = groups.map(g => `
+    <div class="pay-loan">
+      <div class="pay-loan-head"><b>${g.name}</b> — ${g.loanType}</div>
+      <div class="pay-scroll"><table class="pay-table">
+        <thead><tr><th></th><th>Due Date</th><th class="amt">Amount</th><th class="amt">Payment</th><th>Status</th></tr></thead>
+        <tbody>${g.items.map(i => {
+          const l = payLines[i], st = payLineStatus(l);
+          const amountCell = l.amount === null ? '' : fmt(l.amount) + (l.paid > 0 && !l.free ? `<div class="pay-sub">${fmt(l.paid)} already paid</div>` : '');
+          return `<tr data-i="${i}">
+            <td><input type="checkbox" class="pay-check" ${l.checked ? 'checked' : ''}></td>
+            <td>${l.label}</td>
+            <td class="amt">${amountCell}</td>
+            <td class="amt"><input type="number" class="pay-input" min="0" step="any" value="${l.pay === '' ? '' : l.pay}" ${l.checked ? '' : 'disabled'} placeholder="${l.principal ? 'any amount' : ''}"></td>
+            <td><span class="status-pill ${payStatusClass(st)} pay-status">${st}</span></td></tr>`;
+        }).join('')}</tbody></table></div>
+    </div>`).join('');
+  wrap.style.display = '';
+  updatePayTotal();
+}
+
+function updatePayTotal(){
+  const total = payLines.reduce((t, l) => t + ((l.checked && Number(l.pay) > 0) ? Number(l.pay) : 0), 0);
+  document.getElementById('payTotal').textContent = fmt(roundMoney(total));
+  updateAtmChangeCalc();
+  return roundMoney(total);
+}
+const currentPayTotal = () => payLines.reduce((t, l) => t + ((l.checked && Number(l.pay) > 0) ? Number(l.pay) : 0), 0);
+
+// Ticking a line / typing an amount updates that row and the total without redrawing the table.
+document.getElementById('payLoansBody').addEventListener('change', e => {
+  const cb = e.target.closest('.pay-check'); if(!cb) return;
+  const tr = cb.closest('tr'), l = payLines[Number(tr.dataset.i)];
+  l.checked = cb.checked;
+  const inp = tr.querySelector('.pay-input');
+  inp.disabled = !cb.checked;
+  if(cb.checked && (l.pay === '' || !(Number(l.pay) > 0)) && !l.principal){ l.pay = l.remaining; inp.value = l.remaining; }
+  if(!cb.checked){ inp.value = ''; l.pay = ''; }
+  refreshPayRow(tr, l);
+  updatePayTotal();
+});
+document.getElementById('payLoansBody').addEventListener('input', e => {
+  const inp = e.target.closest('.pay-input'); if(!inp) return;
+  const tr = inp.closest('tr'), l = payLines[Number(tr.dataset.i)];
+  l.pay = inp.value === '' ? '' : Number(inp.value);
+  refreshPayRow(tr, l);
+  updatePayTotal();
+});
+function refreshPayRow(tr, l){
+  const st = payLineStatus(l);
+  const pill = tr.querySelector('.pay-status');
+  pill.textContent = st;
+  pill.className = 'status-pill ' + payStatusClass(st) + ' pay-status';
+}
+
 function selectPaymentBorrower(id, loanType){
   const b = findLoanRow(id, loanType);
   if(!b) return;
   document.getElementById('paymentBorrowerSelect').value = id;
   document.getElementById('paymentLoanTypeHidden').value = b['Loan Type'] || '';
-  document.getElementById('paymentBorrowerSearch').value = `${id} — ${b['Last Name']}, ${b['First Name']} (${b['Loan Type']})`;
+  document.getElementById('paymentBorrowerSearch').value = `${id} — ${b['Last Name']}, ${b['First Name']}`;
   document.getElementById('paymentBorrowerName').value = `${b['Last Name']}, ${b['First Name']}`;
 
   // Default (not locked) Mode of Payment based on whether this borrower's
@@ -59,65 +187,14 @@ function selectPaymentBorrower(id, loanType){
   modeSelect.value = String(b['ATMOption']).trim().toLowerCase() === 'yes' ? 'ATM' : 'Cash';
   updateAtmChangeCalcVisibility();
 
-  const amtInput = document.getElementById('paymentAmountInput');
-  const isAmortized = b['Loan Type'] === 'Amortized Loan';
-  const isOpen = x => !x['Renewed To'] && x.status !== 'Paid' && x.status !== 'Renewed';
-  const household = (STATE?.borrowers||[]).filter(x => isOpen(x) && String(x['Household ID'] || x['Borrower ID']) === String(b['Household ID'] || b['Borrower ID']));
-  // Two situations open the same split-payment screen: a real Group Loan
-  // household (several people), or one person who simply has more than one
-  // open loan on their own account (e.g. Amortized + Regular, or + Bonus).
-  // Either way, one payment needs to be divided across more than one loan.
-  const isRealHousehold = new Set(household.map(x => String(x['Borrower ID']))).size > 1;
-  const isGroup = household.length > 1;
-
-  document.getElementById('groupPaymentTitle').textContent = isRealHousehold ? 'Group Loan Payment' : 'Multiple Loan Payment';
-  document.getElementById('groupPaymentSubtitle').textContent = isRealHousehold
-    ? 'This borrower is part of a household. One payment splits across every per-cutoff loan in the group — main borrower is covered first if the amount paid is short.'
-    : 'This borrower has more than one loan on this account. One payment splits across all of them, in order, before anything goes to a Bonus Loan that is not yet due.';
-
-  document.getElementById('paymentAmountLabel').style.display = (isAmortized || isGroup) ? 'none' : '';
-  document.getElementById('amortizedSplitWrap').style.display = (isAmortized && !isGroup) ? '' : 'none';
-  document.getElementById('groupPaymentWrap').style.display = isGroup ? '' : 'none';
-
-  if(isGroup){
-    document.getElementById('groupTotalAmountInput').value = '';
-    document.getElementById('groupPaymentPreview').innerHTML = '';
-    updateGroupPaymentPreview();
-    return;
-  }
-
-  if(isAmortized){
-    const interestDue = Math.round((Number(b['Loan Amount'])||0) * 0.025 * 100) / 100;
-    document.getElementById('amortizedInterestInput').value = interestDue || '';
-    document.getElementById('amortizedPrincipalInput').value = '';
-    syncAmortizedSplit();
-  } else if(amtInput){
-    const hasFixedCutoff = b['Loan Type'] !== 'Add-on Diminishing' && !isBonusLoanType(b['Loan Type']) && Number(b['Amount/Cut-off']) > 0;
-    if(hasFixedCutoff){
-      amtInput.value = Number(b['Amount/Cut-off']); // pre-filled, still editable (partial/catch-up payments happen)
-      amtInput.placeholder = '';
-    } else {
-      amtInput.value = '';
-      amtInput.placeholder = b['Loan Type'] === 'Add-on Diminishing' ? 'No fixed amount — enter payment' : 'Enter payment amount';
-    }
-  }
+  // Everything payable on this account (or the whole household, for a Group Loan).
+  const householdId = b['Household ID'] || b['Borrower ID'];
+  payLines = [];
+  payableLoans(householdId).forEach(m => payLines.push(...payLinesFor(m)));
+  renderPayLines();
 }
 
-/** Amortized loans split "Amount Paid" into interest + principal in the UI
- *  for clarity (the per-cutoff amount is pure interest — it never reduces
- *  the balance on its own, only whatever's paid beyond it does, per
- *  computeAmortized in LoanCalculationService.gs). The hidden Amount Paid
- *  field is just their sum, so nothing else in the form/backend needs to
- *  know this split UI exists — it submits as one ordinary payment. */
-function syncAmortizedSplit(){
-  const interest = Number(document.getElementById('amortizedInterestInput').value) || 0;
-  const principal = Number(document.getElementById('amortizedPrincipalInput').value) || 0;
-  const amtInput = document.getElementById('paymentAmountInput');
-  amtInput.value = interest + principal;
-  amtInput.dispatchEvent(new Event('input')); // keep the ATM change calculator in sync
-}
-document.getElementById('amortizedInterestInput').addEventListener('input', syncAmortizedSplit);
-document.getElementById('amortizedPrincipalInput').addEventListener('input', syncAmortizedSplit);
+
 
 document.addEventListener('click', (e)=>{
   if(e.target.id !== 'paymentBorrowerSearch' && !e.target.closest('#paymentBorrowerResults')){
@@ -181,149 +258,55 @@ document.getElementById('paymentForm').addEventListener('submit', async (e)=>{
   e.preventDefault();
   const btn = e.target.querySelector('button[type=submit]');
   if(btn.disabled) return;
+  const msgEl = document.getElementById('paymentMsg');
   if(!document.getElementById('paymentBorrowerSelect').value){
-    document.getElementById('paymentMsg').textContent = 'Please pick a borrower from the search results.';
-    document.getElementById('paymentMsg').style.color = 'var(--bad)';
-    return;
+    msgEl.textContent = 'Search and select a borrower first.'; msgEl.style.color = 'var(--bad)'; return;
   }
-  if(document.getElementById('groupPaymentWrap').style.display !== 'none'){
-    return submitGroupPayment(btn);
+  const ticked = payLines.filter(l => l.checked);
+  if(!ticked.length){ msgEl.textContent = 'Tick at least one due date or loan to pay.'; msgEl.style.color = 'var(--bad)'; return; }
+  for(const l of ticked){
+    const amt = Number(l.pay);
+    const where = `${l.name} (${l.loanType})${l.dueDate && l.dueDate !== 'PRINCIPAL' ? ' — ' + l.label : ''}`;
+    if(!(amt > 0)){ msgEl.textContent = `Enter the amount for ${where}, or untick it.`; msgEl.style.color = 'var(--bad)'; return; }
+    if(amt > l.remaining + 0.005){ msgEl.textContent = `The amount for ${where} is more than the ${fmt(l.remaining)} still owed.`; msgEl.style.color = 'var(--bad)'; return; }
   }
   btn.disabled = true;
-  const originalLabel = btn.textContent;
-  btn.textContent = 'Saving…';
-  const data = Object.fromEntries(new FormData(e.target));
-  const msgEl = document.getElementById('paymentMsg');
   msgEl.textContent = 'Please wait while we record the payment.';
   msgEl.style.color = 'var(--muted)';
   try{
-    const out = await postAction('addPayment', {data});
-    if(out){
-      showToast(out.queued ? SAVED_OFFLINE_MSG : 'Payment recorded successfully.');
-      e.target.reset();
-      document.getElementById('paymentBorrowerName').value = '';
-      document.getElementById('paymentAmountInput').placeholder = '';
-      setTodayDefault('paymentDateInput');
-      document.getElementById('paymentReceivedByInput').value = SESSION.name;
-      await loadData();
-      closeModal('addPaymentModal');
-    } else {
-      msgEl.textContent = '';
-    }
-  } finally { btn.disabled = false; btn.textContent = originalLabel; }
-});
-
-/** Live preview of how a group payment would be allocated — main borrower
- *  covered first, matches the same priority rule addGroupPayment applies
- *  server-side, so staff see exactly what will happen before submitting. */
-/** Splits one payment across a household's (or one person's several) loans.
- *  Mirrors addGroupPayment() on the server, so the preview, the offline
- *  receipt and what actually gets recorded all follow the same rule.
- *  Returns every allocation in order: due loans first (main borrower first),
- *  then any not-yet-due Bonus Loan, which only receives what's left over. */
-function computeGroupAllocations(householdId, totalAmount){
-  const members = (STATE?.borrowers||[]).filter(x => String(x['Household ID'] || x['Borrower ID']) === String(householdId));
-  const isOpen = x => !x['Renewed To'] && x.status !== 'Paid' && x.status !== 'Renewed';
-  const mainFirst = (x,y) => (String(x['Borrower ID'])===String(householdId)?0:1) - (String(y['Borrower ID'])===String(householdId)?0:1);
-  // A Bonus Loan that's actually due joins the same due pool as the per-cutoff
-  // loans (folded into Total Amount Due, can go SHORT); one that isn't due yet
-  // stays separate, paid only from whatever's left over.
-  const dueStatuses = ['Nearly Due','Due Today','Past Due','Partially Paid'];
-  const isDueBonus = x => isBonusLoanType(x['Loan Type']) && dueStatuses.indexOf(x.status) !== -1;
-  const splitLoans = members.filter(x => isOpen(x) && (x['Loan Type']==='Regular Loan' || x['Loan Type']==='Amortized Loan' || isDueBonus(x))).sort(mainFirst);
-  const bonusLoans = members.filter(x => isOpen(x) && isBonusLoanType(x['Loan Type']) && !isDueBonus(x) && Number(x.balance) > 0).sort(mainFirst);
-
-  let remaining = Math.round((Number(totalAmount) || 0) * 100) / 100;
-  let totalDue = 0;
-  const allocations = [];
-  splitLoans.forEach(m => {
-    const isBonus = isBonusLoanType(m['Loan Type']);
-    const due = isBonus ? (Number(m.balance) || 0) : (Number(m['Amount/Cut-off']) || 0);
-    const amount = Math.max(0, Math.min(due, remaining));
-    remaining = Math.round((remaining - amount) * 100) / 100;
-    totalDue += due;
-    allocations.push({ borrowerId: m['Borrower ID'], name: `${m['Last Name']}, ${m['First Name']}`, loanType: m['Loan Type'], due, amount, short: amount < due, isBonus });
-  });
-  bonusLoans.forEach(m => {
-    const due = Number(m.balance) || 0;
-    const amount = Math.max(0, Math.min(due, remaining));
-    remaining = Math.round((remaining - amount) * 100) / 100;
-    allocations.push({ borrowerId: m['Borrower ID'], name: `${m['Last Name']}, ${m['First Name']}`, loanType: m['Loan Type'], due, amount, short: false, isBonus: true, notYetDue: true });
-  });
-  return { allocations, totalDue, shortfall: allocations.some(a => a.short) };
-}
-
-/** Live preview of how a group / multiple-loan payment would be allocated. */
-function updateGroupPaymentPreview(){
-  const previewEl = document.getElementById('groupPaymentPreview');
-  const id = document.getElementById('paymentBorrowerSelect').value;
-  const loanType = document.getElementById('paymentLoanTypeHidden').value;
-  const b = findLoanRow(id, loanType);
-  if(!b){ previewEl.innerHTML = ''; return; }
-  const householdId = b['Household ID'] || b['Borrower ID'];
-  const g = computeGroupAllocations(householdId, Number(document.getElementById('groupTotalAmountInput').value) || 0);
-  const rows = g.allocations.filter(a => !a.notYetDue);
-  const bonusRows = g.allocations.filter(a => a.notYetDue);
-  const line = (r, isBonus) =>
-    `<div class="group-payment-row"><span>${r.name} (${r.loanType})</span><span>${fmt(r.amount)} / ${fmt(r.due)}${r.short && !isBonus ? ' <span style="color:var(--bad);font-weight:700;">SHORT</span>' : ''}</span></div>`;
-  previewEl.innerHTML = rows.map(r => line(r, false)).join('')
-    + `<div class="group-payment-row" style="font-weight:700;border-top:2px solid var(--line);"><span style="color:inherit;">Total Amount Due</span><span>${fmt(g.totalDue)}</span></div>`
-    + (bonusRows.length
-        ? `<div style="margin-top:8px;font-size:.78rem;color:var(--muted);">Bonus Loan — paid only from any amount above the total due:</div>` + bonusRows.map(r => line(r, true)).join('')
-        : '');
-}
-document.getElementById('groupTotalAmountInput').addEventListener('input', () => { updateGroupPaymentPreview(); updateAtmChangeCalc(); });
-
-async function submitGroupPayment(btn){
-  const msgEl = document.getElementById('paymentMsg');
-  const id = document.getElementById('paymentBorrowerSelect').value;
-  const loanType = document.getElementById('paymentLoanTypeHidden').value;
-  const b = findLoanRow(id, loanType);
-  const householdId = b['Household ID'] || b['Borrower ID'];
-  const totalAmount = Number(document.getElementById('groupTotalAmountInput').value) || 0;
-  if(totalAmount <= 0){ msgEl.textContent = 'Enter the total amount paid.'; msgEl.style.color = 'var(--bad)'; return; }
-
-  btn.disabled = true;
-  const originalLabel = btn.textContent;
-  btn.textContent = 'Saving…';
-  msgEl.textContent = 'Please wait while we record the group payment.';
-  msgEl.style.color = 'var(--muted)';
-  try{
-    const out = await postAction('addGroupPayment', {
-      householdId,
-      totalAmount,
+    const out = await postAction('addSchedulePayment', {
+      lines: ticked.map(l => ({ borrowerId: l.borrowerId, loanType: l.loanType, dueDate: l.dueDate, amount: roundMoney(l.pay), name: l.name })),
       paymentDate: document.getElementById('paymentDateInput').value,
       mode: document.getElementById('paymentModeSelect').value,
       receivedBy: document.getElementById('paymentReceivedByInput').value
     });
     if(out && out.success){
-      showToast(out.queued ? SAVED_OFFLINE_MSG : (out.shortfall ? 'Payment recorded — some loans were short.' : 'Payment recorded successfully.'));
-      document.getElementById('paymentForm').reset();
-      document.getElementById('paymentBorrowerName').value = '';
-      document.getElementById('groupPaymentWrap').style.display = 'none';
-      document.getElementById('paymentAmountLabel').style.display = '';
-      setTodayDefault('paymentDateInput');
-      document.getElementById('paymentReceivedByInput').value = SESSION.name;
-      await loadData();
+      showToast(out.queued ? SAVED_OFFLINE_MSG : 'Payment recorded successfully.');
+      payLines = [];
+      document.getElementById('payLoansWrap').style.display = 'none';
+      e.target.reset();
+      document.getElementById('paymentBorrowerSelect').value = '';
+      document.getElementById('paymentLoanTypeHidden').value = '';
       closeModal('addPaymentModal');
       showGroupReceipt(out);
+      await loadData();
     } else {
       msgEl.textContent = '';
     }
-  } finally { btn.disabled = false; btn.textContent = originalLabel; }
-}
+  } finally { btn.disabled = false; }
+});
 
 function showGroupReceipt(out){
   const companyName = (STATE?.settings && STATE.settings.CompanyName) || "Manalo's Lending Corporation Inc.";
-  const isRealHousehold = new Set((out.allocations||[]).map(a => String(a.borrowerId))).size > 1;
+  const isRealHousehold = new Set((out.allocations||[]).filter(a => a.amount > 0).map(a => String(a.borrowerId))).size > 1;
   const rows = out.allocations.filter(a => a.amount > 0).map(a => `
-    <tr><td style="padding:4px 0;">${a.name} <span style="color:var(--muted);">(${a.loanType})</span></td><td style="padding:4px 0;text-align:right;">${fmt(a.amount)}</td></tr>
+    <tr><td style="padding:4px 0;">${a.name} <span style="color:var(--muted);">(${a.loanType}${a.dueDate === 'PRINCIPAL' ? ' — principal' : (a.dueDate ? ' — due ' + fmtDate(a.dueDate) : '')})</span></td><td style="padding:4px 0;text-align:right;">${fmt(a.amount)}</td></tr>
   `).join('');
   const total = out.allocations.reduce((s,a) => s + a.amount, 0);
   document.getElementById('receiptContent').innerHTML = `
     <div style="text-align:center;border-bottom:2px solid var(--gold);padding-bottom:8px;margin-bottom:10px;">
       <div style="font-family:Arial,sans-serif;font-weight:bold;font-size:.95rem;color:var(--navy);">${companyName}</div>
-      <div style="font-family:Arial,sans-serif;font-size:.65rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-top:2px;">Official Receipt — ${isRealHousehold ? 'Group Loan Payment' : 'Multiple Loan Payment'}</div>
+      <div style="font-family:Arial,sans-serif;font-size:.65rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-top:2px;">Official Receipt${isRealHousehold ? ' — Group Loan Payment' : ((out.allocations||[]).filter(a => a.amount > 0).length > 1 ? ' — Multiple Loan Payment' : '')}</div>
     </div>
     <table style="width:100%;font-family:Arial,sans-serif;font-size:.72rem;border-collapse:collapse;">
       <tr><td style="padding:3px 0;color:var(--muted);">OR No.</td><td style="padding:3px 0;text-align:right;font-weight:700;">${out.orNumber}</td></tr>
@@ -352,22 +335,16 @@ function openAddPaymentModal(preselectBorrowerId, preselectLoanType){
   document.getElementById('paymentBorrowerSelect').value = '';
   document.getElementById('paymentLoanTypeHidden').value = '';
   document.getElementById('paymentBorrowerName').value = '';
-  const amtInput = document.getElementById('paymentAmountInput');
-  amtInput.value = '';
-  amtInput.placeholder = '';
   setTodayDefault('paymentDateInput');
   const rb = document.getElementById('paymentReceivedByInput');
   if(rb && SESSION && !rb.value) rb.value = SESSION.name;
   document.getElementById('paymentMsg').textContent = '';
   document.getElementById('atmAmountReceivedInput').value = '';
   document.getElementById('atmChangeResult').textContent = '';
-  document.getElementById('amortizedInterestInput').value = '';
-  document.getElementById('amortizedPrincipalInput').value = '';
-  document.getElementById('paymentAmountLabel').style.display = '';
-  document.getElementById('amortizedSplitWrap').style.display = 'none';
-  document.getElementById('groupPaymentWrap').style.display = 'none';
-  document.getElementById('groupTotalAmountInput').value = '';
-  document.getElementById('groupPaymentPreview').innerHTML = '';
+  payLines = [];
+  document.getElementById('payLoansWrap').style.display = 'none';
+  document.getElementById('payLoansBody').innerHTML = '';
+  document.getElementById('payTotal').textContent = fmt(0);
   updateAtmChangeCalcVisibility();
   openModal('addPaymentModal');
   if(preselectBorrowerId) selectPaymentBorrower(preselectBorrowerId, preselectLoanType);
@@ -423,11 +400,8 @@ function atmChangeFee(excess){
 function updateAtmChangeCalc(){
   const resultEl = document.getElementById('atmChangeResult');
   const received = Number(document.getElementById('atmAmountReceivedInput').value) || 0;
-  // Group Loan Payment uses a different "amount paid" field (the shared
-  // total) than a normal single-loan payment — read whichever one is
-  // actually active, or "received" always looked like 100% excess.
-  const isGroupMode = document.getElementById('groupPaymentWrap').style.display !== 'none';
-  const paid = Number(document.getElementById(isGroupMode ? 'groupTotalAmountInput' : 'paymentAmountInput').value) || 0;
+  // The amount paid is the total of everything ticked above.
+  const paid = currentPayTotal();
   const excess = received - paid;
   if(received <= 0 || excess <= 0){ resultEl.textContent = ''; return; }
   const charge = atmChangeFee(excess);
@@ -447,7 +421,6 @@ function updateAtmChangeCalc(){
 
 document.getElementById('paymentModeSelect').addEventListener('change', updateAtmChangeCalcVisibility);
 document.getElementById('atmAmountReceivedInput').addEventListener('input', updateAtmChangeCalc);
-document.getElementById('paymentAmountInput').addEventListener('input', updateAtmChangeCalc);
 
 let paymentsSearchQuery = '';
 let paymentsSort = { key: 'Payment Date', dir: -1 }; // default: newest first

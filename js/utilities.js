@@ -177,12 +177,12 @@ function buildSOAHTML(soa){
       `).join('') : '<tr><td colspan="4" class="empty">No payments recorded</td></tr>'}</tbody>
     </table>
     ${soa.schedule && soa.schedule.length ? `
-    <h4>Cutoff Schedule</h4>
+    <h4>Payment Schedule</h4>
     <div class="schedule-wrap">
     <table class="soa-data-table schedule-table">
-      <thead><tr><th>Due Date</th><th class="amt">Amount</th><th>Status</th></tr></thead>
+      <thead><tr><th>Due Date</th><th class="amt">Amount</th><th class="amt">Paid</th><th>Status</th></tr></thead>
       <tbody>${soa.schedule.map(r=>`
-        <tr><td>${fmtDate(r.date)}</td><td class="amt">${fmt(r.amount)}</td><td><span class="status-pill status-${r.status.replace(/\s+/g,'-')}">${r.status}</span></td></tr>
+        <tr><td>${fmtDate(r.date)}</td><td class="amt">${fmt(r.amount)}</td><td class="amt">${r.paid ? fmt(r.paid) : '—'}</td><td><span class="status-pill status-${r.status.replace(/\s+/g,'-')}">${r.status}</span></td></tr>
       `).join('')}</tbody>
     </table>
     </div>` : ''}

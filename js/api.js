@@ -33,7 +33,7 @@ const BORROWER_PORTAL_ENABLED = false;
 // ---------- Actions ----------
 // These can be done with no internet — they're saved on the device and sent
 // when the connection returns (see offline.js). Everything else needs to be online.
-const QUEUEABLE_ACTIONS = ['addPayment', 'addGroupPayment', 'addBorrower', 'updateBorrower'];
+const QUEUEABLE_ACTIONS = ['addPayment', 'addGroupPayment', 'addSchedulePayment', 'addBorrower', 'updateBorrower'];
 let _clientSeq = 0;
 function newClientId(){ return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + (++_clientSeq); }
 

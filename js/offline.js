@@ -98,14 +98,14 @@ const OFFLINE = (() => {
   // Called by postAction before every queueable write.
   function prepare(action, payload){
     if(action === 'addPayment') payload.proposedOr = proposeOr(payload.data && payload.data['Payment Date']);
-    if(action === 'addGroupPayment') payload.proposedOr = proposeOr(payload.paymentDate);
+    if(action === 'addGroupPayment' || action === 'addSchedulePayment') payload.proposedOr = proposeOr(payload.paymentDate);
   }
 
   function buildOptimistic(action, payload){
     if(action === 'addPayment') return { orNumber: payload.proposedOr };
-    if(action === 'addGroupPayment'){
-      const g = computeGroupAllocations(payload.householdId, payload.totalAmount);
-      return { orNumber: payload.proposedOr, allocations: g.allocations, shortfall: g.shortfall };
+    if(action === 'addSchedulePayment'){
+      const allocations = (payload.lines || []).map(l => ({ borrowerId: l.borrowerId, name: l.name, loanType: l.loanType, dueDate: l.dueDate, amount: l.amount }));
+      return { orNumber: payload.proposedOr, allocations, total: allocations.reduce((t, a) => t + (Number(a.amount) || 0), 0) };
     }
     return {};
   }
@@ -124,6 +124,24 @@ const OFFLINE = (() => {
           'Amount Paid': a.amount, 'Mode of Payment': p.mode, 'Received By': p.receivedBy, 'OR / Reference No.': rec.proposedOr,
           Status: 'Payment Success', _pending: true });
       });
+    } else if(rec.action === 'addSchedulePayment'){
+      state.payments = state.payments || [];
+      (p.lines || []).forEach(l => {
+        state.payments.push({ 'Payment Date': p.paymentDate, 'Borrower ID': l.borrowerId, 'Borrower Name': l.name, 'Loan Type': l.loanType, 'Due Date': l.dueDate,
+          'Amount Paid': l.amount, 'Mode of Payment': p.mode, 'Received By': p.receivedBy, 'OR / Reference No.': rec.proposedOr, Status: 'Payment Success', _pending: true });
+        // Reflect it on the loan so the schedule/balance on screen already shows it as paid.
+        const loan = (state.borrowers || []).find(b => String(b['Borrower ID']) === String(l.borrowerId) && b['Loan Type'] === l.loanType && !b['Renewed To'] && b.status !== 'Paid' && b.status !== 'Renewed');
+        if(!loan) return;
+        const amt = Number(l.amount) || 0;
+        loan.totalPaid = (Number(loan.totalPaid) || 0) + amt;
+        if(l.dueDate && l.dueDate !== 'PRINCIPAL'){
+          const row = (loan.dueSchedule || []).find(r => r.date === l.dueDate);
+          if(row){ row.paid = Math.round((row.paid + amt) * 100) / 100; row.remaining = Math.max(0, Math.round((row.remaining - amt) * 100) / 100); }
+          loan.dueSchedule = (loan.dueSchedule || []).filter(r => r.remaining > 0);
+        } else {
+          loan.balance = Math.max(0, Math.round(((Number(loan.balance) || 0) - amt) * 100) / 100);
+        }
+      });
     } else if(rec.action === 'updateBorrower'){
       const d = p.data || {};
       const row = (state.borrowers || []).find(b => (d._row && b._row === d._row) || (!d._row && String(b['Borrower ID']) === String(d['Borrower ID']) && b['Loan Type'] === d['Loan Type']));
@@ -141,7 +159,7 @@ const OFFLINE = (() => {
       _paySet = new Set();
       items.filter(i => i.status === 'pending').forEach(i => {
         if(i.action === 'addPayment' && i.payload.data) _paySet.add(String(i.payload.data['Borrower ID']));
-        if(i.action === 'addGroupPayment') ((i.optimistic && i.optimistic.allocations) || []).forEach(a => _paySet.add(String(a.borrowerId)));
+        if(i.action === 'addGroupPayment' || i.action === 'addSchedulePayment') ((i.optimistic && i.optimistic.allocations) || []).forEach(a => _paySet.add(String(a.borrowerId)));
       });
     }
     return _paySet.has(String(id));
@@ -167,6 +185,8 @@ const OFFLINE = (() => {
       case 'addPayment': return `Payment ${fmt(d['Amount Paid'])} — ${d['Borrower Name'] || 'Borrower ' + d['Borrower ID']} (${d['Payment Date'] || ''})`;
       case 'addGroupPayment': { const f = i.optimistic && i.optimistic.allocations && i.optimistic.allocations[0];
         return `Group / multiple-loan payment ${fmt(p.totalAmount)} — ${f ? f.name : 'Household ' + p.householdId} (${p.paymentDate || ''})`; }
+      case 'addSchedulePayment': { const f = (p.lines || [])[0];
+        return `Payment ${fmt((p.lines || []).reduce((t, l) => t + (Number(l.amount) || 0), 0))} — ${f ? f.name : 'Borrower'} (${(p.lines || []).length} item${(p.lines || []).length === 1 ? '' : 's'}, ${p.paymentDate || ''})`; }
       case 'addBorrower': return `New loan — ${d['Last Name'] || ''}, ${d['First Name'] || ''} (${d['Loan Type'] || ''}, ID ${d['Borrower ID']})`;
       case 'updateBorrower': return `Edit borrower — ${d['Last Name'] || ''}, ${d['First Name'] || ''} (ID ${d['Borrower ID']})`;
     }

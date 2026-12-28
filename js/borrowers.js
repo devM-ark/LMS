@@ -175,8 +175,11 @@ function refreshLoanAmountField(){
   // rate tier, so it always gets a plain manual entry field. Bonus Loan DOES
   // have configured tiers (amount + term + interest fee in Loan Types &
   // Rates) — it belongs in the same preset-dropdown path as Regular/Amortized.
-  if(type === 'Add-on Diminishing'){
-    wrap.innerHTML = `<input name="Loan Amount" id="borrowerLoanAmountInput" type="number" required placeholder="Enter the principal amount">`;
+  const isOther = type === 'Other Loan';
+  const amtLabel = document.getElementById('loanAmountLabelText');
+  if(amtLabel) amtLabel.textContent = isOther ? 'Balance Amount' : 'Loan Amount';
+  if(type === 'Add-on Diminishing' || isOther){
+    wrap.innerHTML = `<input name="Loan Amount" id="borrowerLoanAmountInput" type="number" min="0" step="any" required placeholder="${isOther ? 'Enter the balance amount' : 'Enter the principal amount'}">`;
   } else {
     const tiers = getAmountTiersForType(type, group);
     if(tiers.length){
@@ -198,27 +201,50 @@ function refreshLoanAmountField(){
   bonusWrap2.style.display = showBonus ? '' : 'none';
   bonusSel2.disabled = !showBonus;
 
-  // Payment Schedule applies to Regular Loan and Amortized Loan (both use
-  // cutoff-day math). Staff pick 15/30 or 5/20 directly now — independent of
-  // Loan Group. Monthly stays exclusive to Regular Loan + Teacher group.
+  // Payment Schedule (15/30, 5/20 or Monthly) applies to Regular Loan and Amortized Loan.
+  // Monthly is open to every loan type and every Loan Group.
   const scheduleWrap = document.getElementById('paymentScheduleFieldWrap');
   const scheduleSelect = document.getElementById('borrowerPaymentScheduleSelect');
-  const monthlyOpt = document.getElementById('borrowerPaymentScheduleMonthlyOpt');
   const groupSel2 = document.getElementById('borrowerGroupSelect');
-  const isTeacher = groupSel2 && groupSel2.value === 'Teachers';
-  if(type === 'Regular Loan' || type === 'Amortized Loan'){
+  const scheduled = type === 'Regular Loan' || type === 'Amortized Loan';
+  if(scheduled){
     scheduleWrap.style.display = '';
-    const monthlyOk = type === 'Regular Loan' && isTeacher;
-    monthlyOpt.disabled = !monthlyOk;
-    if(!monthlyOk && scheduleSelect.value === 'Monthly') scheduleSelect.value = '';
-    // Default to whichever cutoff days this Loan Group actually uses, but only
+    scheduleSelect.disabled = false;
+    // Default to whichever cutoff days this Loan Group usually uses, but only
     // when nothing's been chosen yet — never overwrite a staff choice.
     if(!scheduleSelect.value) scheduleSelect.value = cutoffDaysForGroupDisplay(groupSel2 ? groupSel2.value : 'Teachers');
   } else {
     scheduleWrap.style.display = 'none';
     scheduleSelect.value = '';
+    scheduleSelect.disabled = true;
   }
+
+  // First Payment Date: where the payment schedule starts (Regular, Amortized, Add-on).
+  const fpdWrap = document.getElementById('firstPaymentDateWrap');
+  const fpdInput = document.getElementById('borrowerFirstPaymentDateInput');
+  const showFpd = scheduled || type === 'Add-on Diminishing';
+  fpdWrap.style.display = showFpd ? '' : 'none';
+  fpdInput.disabled = !showFpd;
+  if(!showFpd) fpdInput.value = '';
+
+  // Amortized Loan has no term (it runs until the principal is paid) and Other Loan has no schedule at all.
+  const termWrap = document.getElementById('termFieldWrap');
+  const termInput0 = document.getElementById('borrowerTermInput');
+  const noTerm = type === 'Amortized Loan' || isOther;
+  termWrap.style.display = noTerm ? 'none' : '';
+  termInput0.disabled = noTerm;
+  if(noTerm) termInput0.value = '';
+  applyOtherLoanLayout(isOther);
   updateCutoffAuto();
+}
+/** Other Loan only needs a name, a group and a balance — hide everything else. */
+function applyOtherLoanLayout(isOther){
+  const existing = document.getElementById('loanCategoryUISelect')?.value === 'Existing-Account';
+  document.querySelectorAll('#borrowerForm .hide-for-other').forEach(el => { el.style.display = (isOther || existing) ? 'none' : ''; });
+  const cutoffLabel = document.getElementById('cutoffAmountFieldLabel');
+  if(cutoffLabel) cutoffLabel.style.display = isOther ? 'none' : '';
+  const cutoffInput = document.getElementById('borrowerCutoffInput');
+  if(cutoffInput) cutoffInput.disabled = isOther;
 }
 document.getElementById('borrowerPaymentScheduleSelect')?.addEventListener('change', updateCutoffAuto);
 
@@ -249,6 +275,8 @@ function refreshLoanTypeOptionsForGroup(){
   // Bonus Loan can be a borrower's first loan, or added later to an existing account.
   const isExisting = category === 'Existing-Account';
   if(!names.some(isBonusLoanType)) names.push('Bonus Loan');
+  // Other Loan: just a name and a balance — no rate tiers, so it is always offered.
+  if(names.indexOf('Other Loan') === -1) names.push('Other Loan');
   const current = typeSel.value || (isExisting ? 'Bonus Loan' : '');
   typeSel.innerHTML = names.map(n => `<option${n===current?' selected':''}>${n}</option>`).join('');
   refreshLoanAmountField();
@@ -274,7 +302,7 @@ function updateCutoffAuto(){
   const noCutoffAmount = type === 'Add-on Diminishing' || isBonusLoanType(type);
   cutoffInput.readOnly = !isAdmin() || noCutoffAmount;
   cutoffInput.style.background = cutoffInput.readOnly ? '#EEF3F5' : '';
-  if(type === 'Add-on Diminishing'){
+  if(type === 'Add-on Diminishing' || type === 'Other Loan'){
     cutoffInput.value = '';
     cutoffInput.placeholder = 'N/A';
     return;
@@ -283,22 +311,23 @@ function updateCutoffAuto(){
   const match = (STATE?.loanTypes||[]).find(lt =>
     lt.LoanType === type && Number(lt.AmountTier) === amt && (!lt.Group || lt.Group === group || lt.Group === 'Both'));
 
+  const schedMonthly = document.getElementById('borrowerPaymentScheduleSelect')?.value === 'Monthly';
   if(type === 'Amortized Loan'){
-    // Uses the configured Amount Per Cutoff from Settings → Loan Types & Rates
-    // for this tier — same field Regular Loan uses, and it's what's actually
-    // charged (NOT auto-recalculated as 2.5% anymore). Only falls back to the
-    // 2.5%-of-principal formula if this tier has no configured rate yet.
-    if(match && match.AmountPerCutoff){
-      cutoffInput.value = match.AmountPerCutoff;
+    // Uses the configured rate for this tier (Amount Per Cutoff, or Amount Per Month on the
+    // Monthly schedule). Falls back to 2.5% of principal per cutoff (5% per month) only if no
+    // rate is configured. Amortized has no term, so nothing is filled in for it.
+    const cfg = match && (schedMonthly ? match.AmountPerMonth : match.AmountPerCutoff);
+    if(labelText) labelText.textContent = (schedMonthly ? 'Amount per Month' : 'Amount per Cutoff') + autoSuffix();
+    if(cfg){
+      cutoffInput.value = cfg;
     } else {
-      cutoffInput.value = amt > 0 ? Math.round(amt * 0.025 * 100) / 100 : '';
+      const pct = schedMonthly ? 0.05 : 0.025;
+      cutoffInput.value = amt > 0 ? Math.round(amt * pct * 100) / 100 : '';
       if(amt > 0){
-        hint.textContent = 'No configured Amount Per Cutoff for this tier — falling back to 2.5% of the loan amount. Add a rate under Settings → Loan Types & Rates to set the real amount.';
+        hint.textContent = `No configured ${schedMonthly ? 'Amount Per Month' : 'Amount Per Cutoff'} for this tier — falling back to ${schedMonthly ? '5%' : '2.5%'} of the loan amount. Add a rate under Settings → Loan Types & Rates to set the real amount.`;
         hint.style.display = 'block';
       }
     }
-    const termInput = document.querySelector('#borrowerForm input[name="Term (Months)"]');
-    if(termInput && match && match.TermMonths) termInput.value = match.TermMonths;
     return;
   }
 
@@ -306,7 +335,7 @@ function updateCutoffAuto(){
   // Month" rate (a genuinely separate figure from Amount Per Cutoff, not
   // derived from it) — set this tier's Amount Per Month under Settings →
   // Loan Types & Rates.
-  const isMonthly = type === 'Regular Loan' && document.getElementById('borrowerPaymentScheduleSelect')?.value === 'Monthly';
+  const isMonthly = type === 'Regular Loan' && schedMonthly;
   if(match){
     if(isMonthly){
       cutoffInput.value = match.AmountPerMonth || '';
@@ -477,6 +506,7 @@ function applyTermAmountEditable(){
 
 function openAddBorrowerModal(){
   applyTermAmountEditable();
+  const fpd0 = document.getElementById('borrowerFirstPaymentDateInput'); if(fpd0) fpd0.value = '';
   const idField = document.getElementById('borrowerIdField');
   if(idField) idField.value = computeNextBorrowerId();
   refreshLoanTypeOptionsForGroup();
