@@ -674,10 +674,11 @@ async function showSOA(id, loanType, row){
     soa = {soaNo:'SOA-DEMO', dateGenerated: new Date().toISOString().slice(0,10), borrower:b, computed:b,
            payments: SAMPLE.payments.filter(p=>p['Borrower ID']===id)};
   } else {
-    const url = API_URL + '?action=soa&id=' + id + (loanType ? '&loanType=' + encodeURIComponent(loanType) : '') + (row ? '&row=' + row : '');
-    const got = await OFFLINE.fetchSOA(url, [id, loanType || '', row || ''].join('|'));
+    const query = { action: 'getSOA', id, loanType: loanType || '', row: row || '' };
+    const got = await OFFLINE.fetchSOA(query, [id, loanType || '', row || ''].join('|'));
     if(got.missing){ alert('This Statement of Account is not saved on this device yet. Open it once while online and it will be available offline.'); return; }
     soa = got.soa;
+    if(soa.auth){ sessionExpired(); return; }
     if(soa.error){ alert(soa.error); return; }
     cachedAt = got.cachedAt;
   }

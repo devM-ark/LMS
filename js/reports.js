@@ -299,3 +299,12 @@ function renderActiveBorrowerCards(){
       <div class="abc-ride">Ride On<b>${ride[g].size}</b></div>
     </div>`).join('');
 }
+
+// One "Summary of" list and one button for both reports.
+const reportKind = document.getElementById('reportKindSelect');
+reportKind?.addEventListener('change', () => {
+  ['b','c'].forEach(k => document.querySelectorAll('.rf-' + k).forEach(el => { el.style.display = reportKind.value === k ? '' : 'none'; }));
+});
+document.getElementById('generateReportBtn')?.addEventListener('click', () => {
+  document.getElementById(reportKind.value === 'b' ? 'reportFilterForm' : 'collectionsFilterForm').requestSubmit();
+});

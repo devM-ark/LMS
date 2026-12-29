@@ -185,10 +185,15 @@
       </div>
       <form id="reportFilterForm"></form>
       <form id="collectionsFilterForm"></form>
-      <div class="reports-grid">
-        <div class="reports-col-header">Summary of Borrowers</div>
-        <div class="reports-col-header">Summary of Collections</div>
-        <label class="stack-label rf-group">Cutoff Schedule
+      <h2 class="section-title">Generate Reports</h2>
+      <div class="reports-filters">
+        <label class="stack-label">Summary of
+          <select id="reportKindSelect">
+            <option value="b">Borrowers</option>
+            <option value="c">Collections</option>
+          </select>
+        </label>
+        <label class="stack-label rf-b">Cutoff Schedule
           <select name="Group" form="reportFilterForm" id="reportGroupSelect">
             <option value="Teachers">Teachers</option>
             <option value="Tiaong">Tiaong</option>
@@ -197,13 +202,13 @@
             <option value="Santa Cruz">Santa Cruz</option>
           </select>
         </label>
-        <label class="stack-label rf-status">Loan Status
+        <label class="stack-label rf-b">Loan Status
           <select name="StatusFilter" form="reportFilterForm" id="reportStatusSelect">
             <option value="active">Active Loans</option>
             <option value="paid">Paid Loans</option>
           </select>
         </label>
-        <label class="stack-label rf-type">Type of Loan
+        <label class="stack-label rf-b">Type of Loan
           <select name="LoanTypeFilter" form="reportFilterForm" id="reportTypeSelect">
             <option value="">All Loan Types</option>
             <option>Regular Loan</option>
@@ -213,7 +218,7 @@
             <option>Other Loan</option>
           </select>
         </label>
-        <label class="stack-label rf-month">Collections for the Month of
+        <label class="stack-label rf-c" style="display:none">Collections for the Month of
           <select name="Month" form="collectionsFilterForm" id="collectionsMonthSelect">
             <option value="1">January</option><option value="2">February</option><option value="3">March</option>
             <option value="4">April</option><option value="5">May</option><option value="6">June</option>
@@ -221,11 +226,10 @@
             <option value="10">October</option><option value="11">November</option><option value="12">December</option>
           </select>
         </label>
-        <label class="stack-label rf-year">Year
+        <label class="stack-label rf-c" style="display:none">Year
           <select name="Year" form="collectionsFilterForm" id="collectionsYearSelect"></select>
         </label>
-        <button class="btn gold rf-btn-borrowers" type="submit" form="reportFilterForm">Generate Report</button>
-        <button class="btn gold rf-btn-collections" type="submit" form="collectionsFilterForm">Generate Report</button>
+        <button class="btn gold" type="button" id="generateReportBtn">Generate Report</button>
       </div>
 
       <div id="reportOutput">
@@ -284,8 +288,13 @@
 
     <section id="tab-staff" class="superadmin-only">
       <h2 class="section-title">Users and Roles Management</h2>
-      <div class="note">Create or update a staff account.</div>
-      <button class="btn gold" onclick="openStaffModal()">+ Add / Update Account</button>
+      <button class="btn gold" onclick="openStaffModal()">+ Add Account</button>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Actions</th></tr></thead>
+          <tbody id="staffTableBody"></tbody>
+        </table>
+      </div>
     </section>
 
     <section id="tab-logs" class="superadmin-only">
@@ -448,8 +457,8 @@
     <button class="modal-close" onclick="closeModal('addBorrowerModal')"><svg viewBox="0 0 24 24"><path d="M18.3 5.71a1 1 0 0 0-1.41 0L12 10.59 7.11 5.7A1 1 0 0 0 5.7 7.11L10.59 12l-4.89 4.89a1 1 0 1 0 1.41 1.41L12 13.41l4.89 4.89a1 1 0 0 0 1.41-1.41L13.41 12l4.89-4.89a1 1 0 0 0 0-1.4z"/></svg></button>
     <h3>Add Borrower</h3>
     <form class="stack grid-2" id="borrowerForm">
-      <label style="grid-column:1/-1;">Borrower ID (auto-generated)<input name="Borrower ID" id="borrowerIdField" readonly style="background:#EEF3F5;"></label>
-      <label style="grid-column:1/-1;">Loan Category
+      <label>Borrower ID (auto)<input name="Borrower ID" id="borrowerIdField" readonly style="background:#EEF3F5;"></label>
+      <label>Loan Category
         <select id="loanCategoryUISelect">
           <option value="Individual">Individual</option>
           <option value="Group-Main">Group Loan - Main Borrower</option>
@@ -473,8 +482,8 @@
       </div>
       <label id="bonusPeriodFieldWrap" style="grid-column:1/-1;display:none;">Bonus Period
         <select name="Bonus Period" id="bonusPeriodSelect">
-          <option value="Mid-Year">Mid-Year Bonus — automatically due end of May</option>
-          <option value="Year-End">Year-End Bonus — automatically due end of November</option>
+          <option value="Mid-Year">Mid-Year Bonus - automatically due end of May</option>
+          <option value="Year-End">Year-End Bonus - automatically due end of November</option>
         </select>
       </label>
       <input type="hidden" name="Loan Category" id="loanCategoryHidden" value="Individual">
@@ -540,7 +549,7 @@
       <label>Borrower Name (confirm)<input name="Borrower Name" id="paymentBorrowerName" readonly style="background:#EEF3F5;"></label>
       <label>Payment Date<input name="Payment Date" id="paymentDateInput" type="date" required></label>
       <div id="payLoansWrap" style="grid-column:1/-1;display:none;">
-        <div class="pay-hint">Tick the due dates / loans being paid. The payment amount fills in automatically — change it if the borrower pays only part.</div>
+        <div class="pay-hint">Tick the Due Dates / Loans being paid. The payment amount fills in automatically - you can edit.</div>
         <div id="payLoansBody"></div>
         <div class="pay-total"><span>Total Amount Paid</span><b id="payTotal">₱0</b></div>
       </div>
@@ -565,7 +574,7 @@
 <div class="modal-backdrop" id="staffModal">
   <div class="modal" style="max-width:680px;">
     <button class="modal-close" onclick="closeModal('staffModal')"><svg viewBox="0 0 24 24"><path d="M18.3 5.71a1 1 0 0 0-1.41 0L12 10.59 7.11 5.7A1 1 0 0 0 5.7 7.11L10.59 12l-4.89 4.89a1 1 0 1 0 1.41 1.41L12 13.41l4.89 4.89a1 1 0 0 0 1.41-1.41L13.41 12l4.89-4.89a1 1 0 0 0 0-1.4z"/></svg></button>
-    <h3>Add / Update Account</h3>
+    <h3 id="staffModalTitle">Add Account</h3>
     <form class="stack grid-2" id="staffForm">
       <label>Username<input name="targetUsername" required></label>
       <label>Full Name<input name="name" required></label>

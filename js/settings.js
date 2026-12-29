@@ -5,7 +5,7 @@
  */
 
 function openStaffModal(){
-  document.getElementById('staffForm').reset();
+  setStaffForm('add');
   document.getElementById('staffErr').textContent = '';
   openModal('staffModal');
 }
@@ -26,6 +26,7 @@ document.getElementById('staffForm').addEventListener('submit', async (e)=>{
     if(out){
       showToast('Account saved successfully.');
       closeModal('staffModal');
+      loadStaffList();
     } else {
       errEl.textContent = '';
     }
@@ -197,8 +198,9 @@ async function loadLogs(){
     return;
   }
   try{
-    const res = await fetch(API_URL, {method:'POST', body: JSON.stringify({action:'getLogs', username: SESSION.username})});
+    const res = await fetch(API_URL, {method:'POST', body: authBody({action:'getLogs'})});
     const out = await res.json();
+    if(out.auth){ sessionExpired(); return; }
     if(out.error){ tbody.innerHTML = `<tr><td colspan="3" class="empty">${out.error}</td></tr>`; return; }
     const logs = Array.isArray(out) ? out : [];
     tbody.innerHTML = logs.length ? logs.map(l => `
@@ -207,4 +209,37 @@ async function loadLogs(){
   } catch(err){
     tbody.innerHTML = `<tr><td colspan="3" class="empty">Could not reach the server.</td></tr>`;
   }
+}
+
+/* ---------- Users list (superadmin) ---------- */
+let staffList = [];
+const escStaff = v => String(v ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/** mode: 'add', 'edit' (password optional) or 'reset' (password only). */
+function setStaffForm(mode, user){
+  const form = document.getElementById('staffForm');
+  form.reset();
+  const f = form.elements;
+  f.targetUsername.readOnly = mode !== 'add';
+  if(user){ f.targetUsername.value = user.username; f.name.value = user.name; f.role.value = user.role; }
+  [f.name, f.role].forEach(el => { el.disabled = mode === 'reset'; el.closest('label').style.display = mode === 'reset' ? 'none' : ''; });
+  f.newPassword.required = mode !== 'edit';
+  f.newPassword.placeholder = mode === 'edit' ? 'Leave blank to keep' : '';
+  document.getElementById('staffModalTitle').textContent = { add:'Add Account', edit:'Edit Account', reset:'Reset Password' }[mode];
+}
+function openStaffRow(i, mode){
+  setStaffForm(mode, staffList[i]);
+  document.getElementById('staffErr').textContent = '';
+  openModal('staffModal');
+}
+async function loadStaffList(){
+  const body = document.getElementById('staffTableBody');
+  body.innerHTML = '<tr><td colspan="4" class="empty">Loading…</td></tr>';
+  const out = await postAction('getStaffList', {});
+  staffList = out?.users || [];
+  body.innerHTML = staffList.length ? staffList.map((u, i) => `<tr>
+      <td>${escStaff(u.name)}</td><td>${escStaff(u.username)}</td><td>${escStaff(u.role)}</td>
+      <td><button class="btn small ghost" onclick="openStaffRow(${i},'edit')">Edit</button>
+          <button class="btn small ghost" onclick="openStaffRow(${i},'reset')">Reset password</button></td></tr>`).join('')
+    : '<tr><td colspan="4" class="empty">No accounts to show.</td></tr>';
 }

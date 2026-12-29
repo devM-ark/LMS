@@ -205,9 +205,10 @@ const OFFLINE = (() => {
       for(const it of pend){
         let out;
         try {
-          const res = await fetchWithTimeout(API_URL, { method: 'POST', body: JSON.stringify(Object.assign({}, it.payload, { fromQueue: true })) }, 45000);
+          const res = await fetchWithTimeout(API_URL, { method: 'POST', body: authBody(Object.assign({}, it.payload, { fromQueue: true })) }, 45000);
           out = await res.json();
         } catch(e){ break; } // still can't reach the server — keep this and everything after it, in order
+        if(out && out.auth){ sessionExpired(); break; } // stays pending until signed in again
         if(out && out.error){
           if(out.retry) break;
           it.status = 'failed'; it.error = out.error; await save(it);
@@ -272,9 +273,9 @@ const OFFLINE = (() => {
   }
 
   // ---------- Statements of Account: keep a copy of each one viewed ----------
-  async function fetchSOA(url, key){
+  async function fetchSOA(query, key){
     try {
-      const res = await fetchWithTimeout(url, {}, 30000);
+      const res = await fetchWithTimeout(API_URL, { method: 'POST', body: authBody(query) }, 30000);
       const soa = await res.json();
       if(soa && !soa.error) kvSet('soa:' + key, { savedAt: Date.now(), soa }).catch(() => {});
       return { soa, cachedAt: null };

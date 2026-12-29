@@ -48,9 +48,7 @@ document.getElementById('loginForm').addEventListener('submit', async (e)=>{
   finally { btn.disabled = false; }
 });
 
-document.getElementById('logoutBtn').addEventListener('click', ()=>{
-  const pending = OFFLINE.pendingCount();
-  if(pending && !confirm(`${pending} saved ${pending===1?'entry has':'entries have'} not synced yet. They stay saved on this device and will sync the next time you sign in while online. Sign out anyway?`)) return;
+function signOut(){
   SESSION = null;
   localStorage.removeItem('lm_session'); sessionStorage.removeItem('lm_session');
   document.getElementById('mainApp').style.display='none';
@@ -58,6 +56,20 @@ document.getElementById('logoutBtn').addEventListener('click', ()=>{
   document.getElementById('loginScreen').style.display='flex';
   document.getElementById('loginForm').reset();
   document.getElementById('borrowerLoginForm')?.reset();
+}
+
+/** The server rejected the token (expired, password changed, or signed in before this update). */
+function sessionExpired(){
+  if(!SESSION) return;
+  signOut();
+  document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open'));
+  document.getElementById('loginErr').textContent = 'Please sign in again.';
+}
+
+document.getElementById('logoutBtn').addEventListener('click', ()=>{
+  const pending = OFFLINE.pendingCount();
+  if(pending && !confirm(`${pending} saved ${pending===1?'entry has':'entries have'} not synced yet. They stay saved on this device and will sync the next time you sign in while online. Sign out anyway?`)) return;
+  signOut();
 });
 
 document.getElementById('whoamiText').addEventListener('click', ()=>{
@@ -81,10 +93,11 @@ document.getElementById('accountForm').addEventListener('submit', async (e)=>{
   btn.disabled = true;
   try{
     if(!API_URL){ errEl.textContent = 'Connect API_URL first — see the setup note on Home.'; return; }
-    const res = await fetch(API_URL, {method:'POST', body: JSON.stringify({
-      action:'updateOwnAccount', username: SESSION.username, currentPassword, newUsername, newPassword
+    const res = await fetch(API_URL, {method:'POST', body: authBody({
+      action:'updateOwnAccount', currentPassword, newUsername, newPassword
     })});
     const out = await res.json();
+    if(out.auth){ sessionExpired(); return; }
     if(out.error){ errEl.textContent = out.error; return; }
     SESSION = out;
     localStorage.setItem('lm_session', JSON.stringify(out));
@@ -126,6 +139,7 @@ if(saved){ SESSION = JSON.parse(saved); enterApp(); }
 // ---------- Data ----------
 async function loadData(){
   const syncEl = document.getElementById('syncStatus');
+  if(API_URL && !SESSION) return;
   if(!API_URL){
     document.getElementById('setupNote').style.display = 'block';
     syncEl.textContent = 'Demo mode (sample data)';
@@ -136,8 +150,9 @@ async function loadData(){
   if(navigator.onLine !== false) await OFFLINE.sync();
   try{
     syncEl.textContent = 'Syncing…';
-    const res = await fetchWithTimeout(API_URL + '?action=all', {}, 30000);
+    const res = await fetchWithTimeout(API_URL, {method:'POST', body: authBody({action:'getData'})}, 30000);
     const data = await res.json();
+    if(data && data.auth){ sessionExpired(); return; }
     if(!data || !Array.isArray(data.borrowers)) throw new Error((data && data.error) || 'Bad response');
     STATE = data;
     OFFLINE.saveSnapshot(STATE);   // copy for offline use (taken before pending entries are layered on)

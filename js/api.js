@@ -37,6 +37,9 @@ const QUEUEABLE_ACTIONS = ['addPayment', 'addGroupPayment', 'addSchedulePayment'
 let _clientSeq = 0;
 function newClientId(){ return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + (++_clientSeq); }
 
+/** Request body carrying the sign-in token. */
+const authBody = obj => JSON.stringify(Object.assign({}, obj, { username: SESSION?.username, token: SESSION?.token }));
+
 async function postAction(action, extra){
   if(!API_URL){ alert('Please setup the API URL web link!'); return null; }
   const queueable = QUEUEABLE_ACTIONS.indexOf(action) !== -1;
@@ -44,7 +47,7 @@ async function postAction(action, extra){
   if(queueable){ payload.clientId = newClientId(); OFFLINE.prepare(action, payload); }
   let out;
   try{
-    const res = await fetchWithTimeout(API_URL, {method:'POST', body: JSON.stringify(payload)}, queueable ? 30000 : 60000);
+    const res = await fetchWithTimeout(API_URL, {method:'POST', body: authBody(payload)}, queueable ? 30000 : 60000);
     out = await res.json();
   }catch(netErr){
     // No connection (or the reply got lost). The same entry ID is re-sent later,
@@ -54,6 +57,11 @@ async function postAction(action, extra){
       ? 'This action needs an internet connection. Please connect and try again.'
       : 'Could not reach the server. Please check your connection and try again.');
     return null;
+  }
+  if(out.auth){
+    const saved = queueable ? await OFFLINE.enqueue(action, payload) : null; // keep the entry for after sign-in
+    sessionExpired();
+    return saved;
   }
   if(out.error){
     if(queueable && out.retry) return OFFLINE.enqueue(action, payload);
