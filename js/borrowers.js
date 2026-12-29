@@ -169,6 +169,7 @@ function refreshLoanAmountField(){
   // staff already chose/typed so the amount never snaps back to the lowest tier.
   const prevField = document.getElementById('borrowerLoanAmountInput');
   const prevVal = prevField ? prevField.value : '';
+  const prevOther = document.getElementById('borrowerOtherAmount')?.value || '';
   const sameContext = wrap.dataset.key === type + '|' + group;
   wrap.dataset.key = type + '|' + group;
   // Add-on Diminishing is a one-off, borrower-specific amount, not a repeatable
@@ -183,7 +184,8 @@ function refreshLoanAmountField(){
   } else {
     const tiers = getAmountTiersForType(type, group);
     if(tiers.length){
-      wrap.innerHTML = `<select name="Loan Amount" id="borrowerLoanAmountInput" required>${tiers.map(t=>`<option value="${t}">₱${t.toLocaleString()}</option>`).join('')}</select>`;
+      wrap.innerHTML = `<select name="Loan Amount" id="borrowerLoanAmountInput" required>${tiers.map(t=>`<option value="${t}">₱${t.toLocaleString()}</option>`).join('')}${(type === 'Amortized Loan' || isBonusLoanType(type)) ? '<option value="other">Other amount…</option>' : ''}</select>`
+        + ((type === 'Amortized Loan' || isBonusLoanType(type)) ? '<input id="borrowerOtherAmount" type="number" min="1" step="any" placeholder="Enter the amount" style="display:none;margin-top:6px;">' : '');
     } else {
       wrap.innerHTML = `<input name="Loan Amount" id="borrowerLoanAmountInput" type="number" required placeholder="No preset tiers — add one in Settings, or enter manually">`;
     }
@@ -192,7 +194,21 @@ function refreshLoanAmountField(){
   if(sameContext && prevVal !== '' && (newField.tagName !== 'SELECT' || [...newField.options].some(o => o.value === prevVal))){
     newField.value = prevVal;
   }
-  newField.addEventListener(newField.tagName === 'SELECT' ? 'change' : 'input', updateCutoffAuto);
+  const other = document.getElementById('borrowerOtherAmount');
+  const syncOther = () => {
+    if(!other) return;
+    const on = newField.value === 'other';   // the typed box then supplies "Loan Amount"
+    other.style.display = on ? '' : 'none';
+    other.required = on;
+    other.name = on ? 'Loan Amount' : '';
+    newField.name = on ? '' : 'Loan Amount';
+  };
+  if(other){
+    if(sameContext) other.value = prevOther;
+    other.addEventListener('input', updateCutoffAuto);
+  }
+  syncOther();
+  newField.addEventListener(newField.tagName === 'SELECT' ? 'change' : 'input', () => { syncOther(); updateCutoffAuto(); });
 
   // Bonus Period (Mid-Year / Year-End) only applies to a Bonus Loan.
   const bonusWrap2 = document.getElementById('bonusPeriodFieldWrap');
@@ -302,7 +318,7 @@ function updateCutoffAuto(){
   const hint = document.getElementById('cutoffHint');
   if(!typeEl || !cutoffInput || !amtEl) return;
   const type = typeEl.value;
-  const amt = Number(amtEl.value);
+  const amt = Number(amtEl.value === 'other' ? document.getElementById('borrowerOtherAmount').value : amtEl.value);
   const group = groupEl ? groupEl.value : 'Teachers';
   hint.style.display = 'none';
   if(labelText) labelText.textContent = 'Amount per Cutoff' + autoSuffix();
@@ -314,6 +330,15 @@ function updateCutoffAuto(){
   if(type === 'Add-on Diminishing' || type === 'Other Loan'){
     cutoffInput.value = '';
     cutoffInput.placeholder = 'N/A';
+    return;
+  }
+
+  // Bonus Loan: nothing per cutoff, and every amount (listed or typed) runs on 6-month terms.
+  if(isBonusLoanType(type)){
+    cutoffInput.value = '';
+    cutoffInput.placeholder = 'N/A';
+    const term = document.querySelector('#borrowerForm input[name="Term (Months)"]');
+    if(term) term.value = 6;
     return;
   }
 
@@ -332,7 +357,7 @@ function updateCutoffAuto(){
     } else {
       const pct = schedMonthly ? 0.05 : 0.025;
       cutoffInput.value = amt > 0 ? Math.round(amt * pct * 100) / 100 : '';
-      if(amt > 0){
+      if(amt > 0 && amtEl.value !== 'other'){
         hint.textContent = `No configured ${schedMonthly ? 'Amount Per Month' : 'Amount Per Cutoff'} for this tier — falling back to ${schedMonthly ? '5%' : '2.5%'} of the loan amount. Add a rate under Settings → Loan Types & Rates to set the real amount.`;
         hint.style.display = 'block';
       }

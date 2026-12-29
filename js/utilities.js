@@ -177,7 +177,7 @@ function buildSOAHTML(soa){
     <table class="soa-data-table">
       <thead><tr><th>Date</th><th>OR No.</th><th class="amt">Amount</th><th>Mode</th></tr></thead>
       <tbody>${(soa.payments||[]).length ? soa.payments.map(p=>`
-        <tr><td>${fmtDate(p['Payment Date'])}</td><td>${p['OR / Reference No.']}</td><td class="amt">${fmt(p['Amount Paid'])}</td><td>${p['Mode of Payment']}</td></tr>
+        <tr><td>${fmtDate(p['Payment Date'])}</td><td>${p['OR / Reference No.']}${p['Due Date']==='INTEREST' ? ' (interest only)' : ''}</td><td class="amt">${fmt(p['Amount Paid'])}</td><td>${p['Mode of Payment']}</td></tr>
       `).join('') : '<tr><td colspan="4" class="empty">No payments recorded</td></tr>'}</tbody>
     </table>
     ${soa.schedule && soa.schedule.length ? `

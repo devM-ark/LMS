@@ -88,9 +88,9 @@ form.grid-2 button{grid-column:1/-1;justify-self:end;min-width:180px;}
 form.grid-2 .err{grid-column:1/-1;}
 form.grid-2 .note{grid-column:1/-1;}
 .reports-filters{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 18px;margin-bottom:20px;}
-.reports-filters .btn{grid-column:1/-1; justify-self:center;}
-@media (max-width: 700px){
-   .report-filters{grid-template-columns:repeat(2,1fr);}
+.reports-filters .btn{grid-column:1/-1;justify-self:center;}
+@media (max-width:700px){
+  .reports-filters{grid-template-columns:repeat(2,1fr);}
 }
 #reportFilterForm, #collectionsFilterForm{display:none;}
 .stack-label{display:block;font-family:Arial,sans-serif;font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);}

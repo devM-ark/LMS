@@ -81,6 +81,9 @@ function payLinesFor(m){
     const bal = Number(m.balance) || 0;
     const label = t === 'Other Loan' ? 'Balance' : (m.nextDue ? 'Due ' + fmtDate(m.nextDue) : 'Balance');
     if(bal > 0) lines.push(Object.assign({}, base, { dueDate: '', label, remaining: bal, free: true, loanStatus: m.status, checked: false, pay: '' }));
+    if(bal > 0 && isBonusLoanType(t) && m.interestFee > 0){
+      lines.push(Object.assign({}, base, { dueDate: 'INTEREST', label: 'Interest only (+6 months)', remaining: m.interestFee, free: true, interest: true, loanStatus: m.status, checked: false, pay: '' }));
+    }
   }
   return lines;
 }
@@ -146,6 +149,14 @@ document.getElementById('payLoansBody').addEventListener('change', e => {
   inp.disabled = !cb.checked;
   if(cb.checked && (l.pay === '' || !(Number(l.pay) > 0)) && !l.principal){ l.pay = l.remaining; inp.value = l.remaining; }
   if(!cb.checked){ inp.value = ''; l.pay = ''; }
+  if(l.interest) inp.readOnly = true;   // the interest fee is a fixed amount
+  // Bonus Loan: pay the loan OR the interest only, never both at once.
+  if(cb.checked && l.free){
+    document.querySelectorAll('#payLoansBody tr[data-i]').forEach(other => {
+      const o = payLines[Number(other.dataset.i)], box = other.querySelector('.pay-check');
+      if(o !== l && o.borrowerId === l.borrowerId && o.loanType === l.loanType && box.checked){ box.checked = false; box.dispatchEvent(new Event('change', { bubbles: true })); }
+    });
+  }
   updatePayTotal();
 });
 document.getElementById('payLoansBody').addEventListener('input', e => {
@@ -297,7 +308,7 @@ function showGroupReceipt(out){
   const companyName = (STATE?.settings && STATE.settings.CompanyName) || "Manalo's Lending Corporation Inc.";
   const isRealHousehold = new Set((out.allocations||[]).filter(a => a.amount > 0).map(a => String(a.borrowerId))).size > 1;
   const rows = out.allocations.filter(a => a.amount > 0).map(a => `
-    <tr><td style="padding:4px 0;">${a.name} <span style="color:var(--muted);">(${a.loanType}${a.dueDate === 'PRINCIPAL' ? ' — principal' : (a.dueDate ? ' — due ' + fmtDate(a.dueDate) : '')})</span></td><td style="padding:4px 0;text-align:right;">${fmt(a.amount)}</td></tr>
+    <tr><td style="padding:4px 0;">${a.name} <span style="color:var(--muted);">(${a.loanType}${a.dueDate === 'INTEREST' ? ' — interest only' : a.dueDate === 'PRINCIPAL' ? ' — principal' : (a.dueDate ? ' — due ' + fmtDate(a.dueDate) : '')})</span></td><td style="padding:4px 0;text-align:right;">${fmt(a.amount)}</td></tr>
   `).join('');
   const total = out.allocations.reduce((s,a) => s + a.amount, 0);
   document.getElementById('receiptContent').innerHTML = `

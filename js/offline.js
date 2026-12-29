@@ -134,6 +134,7 @@ const OFFLINE = (() => {
         if(!loan) return;
         const amt = Number(l.amount) || 0;
         loan.totalPaid = (Number(loan.totalPaid) || 0) + amt;
+        if(l.dueDate === 'INTEREST') return; // principal is unchanged; the new due date arrives after syncing
         if(l.dueDate && l.dueDate !== 'PRINCIPAL'){
           const row = (loan.dueSchedule || []).find(r => r.date === l.dueDate);
           if(row){ row.paid = Math.round((row.paid + amt) * 100) / 100; row.remaining = Math.max(0, Math.round((row.remaining - amt) * 100) / 100); }
