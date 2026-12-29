@@ -202,22 +202,23 @@
             <option value="Santa Cruz">Santa Cruz</option>
           </select>
         </label>
+		<label class="stack-label rf-b">Type of Loan
+          <select name="LoanTypeFilter" form="reportFilterForm" id="reportTypeSelect">
+            <option value="">Regular Loan</option>
+            <option>Amortized Loan</option>
+            <option>Bonus Loan (Mid-Year)</option>
+            <option>Bonus Loan (Year-End)</option>
+            <option>Other Loan</option>
+			<option>All Loan Types</option>
+          </select>
+        </label>
         <label class="stack-label rf-b">Loan Status
           <select name="StatusFilter" form="reportFilterForm" id="reportStatusSelect">
             <option value="active">Active Loans</option>
             <option value="paid">Paid Loans</option>
           </select>
         </label>
-        <label class="stack-label rf-b">Type of Loan
-          <select name="LoanTypeFilter" form="reportFilterForm" id="reportTypeSelect">
-            <option value="">All Loan Types</option>
-            <option>Regular Loan</option>
-            <option>Amortized Loan</option>
-            <option>Bonus Loan (Mid-Year)</option>
-            <option>Bonus Loan (Year-End)</option>
-            <option>Other Loan</option>
-          </select>
-        </label>
+        
         <label class="stack-label rf-c" style="display:none">Collections for the Month of
           <select name="Month" form="collectionsFilterForm" id="collectionsMonthSelect">
             <option value="1">January</option><option value="2">February</option><option value="3">March</option>
