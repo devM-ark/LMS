@@ -56,6 +56,10 @@ document.addEventListener('keydown', (e)=>{
 // Matches "Bonus Loan", "Year-End Bonus Loan", "Mid-Year Bonus Loan", or any
 // other Bonus Loan variant configured in Settings — loan type names come
 // from whatever's in the LoanTypes sheet, so this can't be a strict match.
+function loanTypeLabel(b){
+  const t = b['Loan Type'], p = b['Bonus Period'];
+  return isBonusLoanType(t) && p && !t.includes(p) ? `Bonus Loan (${p})` : t;
+}
 function isBonusLoanType(loanType){
   return typeof loanType === 'string' && loanType.indexOf('Bonus Loan') !== -1;
 }
@@ -157,7 +161,7 @@ function buildSOAHTML(soa){
     <div class="soa-subtitle">STATEMENT OF ACCOUNT — ${soa.soaNo}</div>
     <h4>Borrower Information</h4>
     <div class="soa-borrower-line">${b['Last Name']}, ${b['First Name']} &nbsp;•&nbsp; ID ${formatBorrowerId(b)}</div>
-    <div class="soa-borrower-line">${b['Loan Type']} &nbsp;•&nbsp; Released ${fmtDate(b['Release Date'])}</div>
+    <div class="soa-borrower-line">${loanTypeLabel(b)} &nbsp;•&nbsp; Released ${fmtDate(b['Release Date'])}</div>
     ${Number(b['Renewal No.']) > 0 ? `<div class="soa-renewal-note">This is a renewed loan (Renewal #${Number(b['Renewal No.'])}), originally released to Borrower ID ${b['Original Borrower ID']}.</div>` : ''}
     ${soa.coBorrowers && soa.coBorrowers.length ? `<div class="soa-renewal-note">This loan is part of a Group Loan. ${soa.coBorrowers.map(c=>`${c.lastName}, ${c.firstName} (${c.loanType}${c.isMain?' — Main Borrower':''})`).join('; ')}</div>` : ''}
     <h4>Account Summary</h4>

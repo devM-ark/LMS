@@ -106,7 +106,6 @@ function enterApp(){
   setTodayDefault('borrowerReleaseDateInput');
   const receivedByField = document.getElementById('paymentReceivedByInput');
   if(receivedByField && !receivedByField.value) receivedByField.value = SESSION.name;
-  toggleHomeOnlyActions(true); // Home is the default active tab
   loadData();
   setInterval(loadData, 30000);
   // Browsers throttle/pause timers in a background or inactive tab, so the
@@ -214,7 +213,7 @@ function render(){
 
   const ltbody = document.querySelector('#loanTypesTable tbody');
   if(ltbody){
-    const loanTypes = STATE.loanTypes || [];
+    const loanTypes = (STATE.loanTypes || []).filter(lt => lt.LoanType !== 'Add-on Diminishing');
     ltbody.innerHTML = loanTypes.length ? loanTypes.map(lt => `      <tr>
         <td>${lt.LoanTypeKey}</td><td>${lt.LoanType}</td><td>${lt.Group ?? ''}</td><td>${lt.AmountTier ?? ''}</td>
         <td>${lt.AddOnRate ?? ''}</td><td>${lt.TermMonths ?? ''}</td>

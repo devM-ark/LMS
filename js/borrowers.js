@@ -130,7 +130,7 @@ function renderBorrowerRow(b, indented, showId){
     <tr style="${indented ? 'background:#F7FAFB;' : ''}">
       <td>${showId ? formatBorrowerId(b) : ''}</td>
       <td>${nameCell}</td>
-      <td>${b['Loan Type']}</td>
+      <td>${loanTypeLabel(b)}</td>
       <td>${fmt(b.cutoffAmountDue)}</td>
       <td>${fmtDate(b.nextDue)}</td>
       <td><span class="status-pill status-${((b.status==='Eligible for Renewal'?'Active':b.status)||'').replace(/\s+/g,'-')}">${b.status==='Eligible for Renewal'?'Active':b.status}</span></td>
@@ -198,8 +198,9 @@ function refreshLoanAmountField(){
   const bonusWrap2 = document.getElementById('bonusPeriodFieldWrap');
   const bonusSel2 = document.getElementById('bonusPeriodSelect');
   const showBonus = isBonusLoanType(type);
-  bonusWrap2.style.display = showBonus ? '' : 'none';
+  bonusWrap2.style.display = 'none';   // the period is picked in the Loan Type list
   bonusSel2.disabled = !showBonus;
+  if(showBonus) bonusSel2.value = typeSel.selectedOptions[0]?.dataset.period || 'Mid-Year';
 
   // Payment Schedule (15/30, 5/20 or Monthly) applies to Regular Loan and Amortized Loan.
   // Monthly is open to every loan type and every Loan Group.
@@ -219,12 +220,13 @@ function refreshLoanAmountField(){
     scheduleSelect.disabled = true;
   }
 
-  // First Payment Date: where the payment schedule starts (Regular, Amortized, Add-on).
+  // First Payment Date: where the payment schedule starts (required for Regular and Amortized).
   const fpdWrap = document.getElementById('firstPaymentDateWrap');
   const fpdInput = document.getElementById('borrowerFirstPaymentDateInput');
-  const showFpd = scheduled || type === 'Add-on Diminishing';
+  const showFpd = scheduled;
   fpdWrap.style.display = showFpd ? '' : 'none';
   fpdInput.disabled = !showFpd;
+  fpdInput.required = showFpd;
   if(!showFpd) fpdInput.value = '';
 
   // Amortized Loan has no term (it runs until the principal is paid) and Other Loan has no schedule at all.
@@ -269,16 +271,23 @@ function refreshLoanTypeOptionsForGroup(){
   } else {
     // No rate table configured yet — sensible fallback defaults.
     names = group === 'Teachers'
-      ? ['Regular Loan','Amortized Loan','Add-on Diminishing']
+      ? ['Regular Loan','Amortized Loan']
       : ['Regular Loan'];
   }
-  // Bonus Loan can be a borrower's first loan, or added later to an existing account.
-  const isExisting = category === 'Existing-Account';
-  if(!names.some(isBonusLoanType)) names.push('Bonus Loan');
-  // Other Loan: just a name and a balance — no rate tiers, so it is always offered.
-  if(names.indexOf('Other Loan') === -1) names.push('Other Loan');
-  const current = typeSel.value || (isExisting ? 'Bonus Loan' : '');
-  typeSel.innerHTML = names.map(n => `<option${n===current?' selected':''}>${n}</option>`).join('');
+  // Fixed list and order. Regular / Amortized depend on the group's rate table;
+  // Bonus and Other are always offered.
+  const bonusName = p => names.find(n => isBonusLoanType(n) && n.includes(p))
+    || names.find(n => isBonusLoanType(n) && !/Mid-Year|Year-End/.test(n)) || 'Bonus Loan';
+  const options = [
+    ...['Regular Loan','Amortized Loan'].filter(n => names.includes(n)).map(n => ({ value: n, text: n, period: '' })),
+    ...['Mid-Year','Year-End'].map(p => ({ value: bonusName(p), text: `Bonus Loan (${p})`, period: p })),
+    { value: 'Other Loan', text: 'Other Loan', period: '' }
+  ];
+  // Keep what staff picked across background refreshes.
+  const prev = typeSel.selectedOptions[0];
+  let pick = options.findIndex(o => prev && o.value === prev.value && o.period === (prev.dataset.period || ''));
+  if(pick < 0) pick = category === 'Existing-Account' ? options.findIndex(o => o.period) : 0;
+  typeSel.innerHTML = options.map((o, i) => `<option value="${o.value}" data-period="${o.period}"${i===pick?' selected':''}>${o.text}</option>`).join('');
   refreshLoanAmountField();
 }
 document.getElementById('borrowerGroupSelect')?.addEventListener('change', refreshLoanTypeOptionsForGroup);

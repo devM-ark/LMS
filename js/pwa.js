@@ -3,6 +3,13 @@
  * Loads last. Also reacts to the device going offline / back online.
  */
 (function(){
+  // The version label is read from sw.js, so it is only typed in one place.
+  fetch('sw.js', { cache: 'no-cache' }).then(r => r.text()).then(t => {
+    const m = t.match(/const VERSION = '([^']+)'/);
+    const el = document.getElementById('appVersion');
+    if(m && el) el.textContent = 'App Version ' + m[1];
+  }).catch(() => {});
+
   if('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
     window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
     let hadController = !!navigator.serviceWorker.controller;

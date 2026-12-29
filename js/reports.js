@@ -15,12 +15,13 @@ document.getElementById('reportFilterForm')?.addEventListener('submit', (e)=>{
   e.preventDefault();
   const group = document.getElementById('reportGroupSelect').value;
   const statusFilter = document.getElementById('reportStatusSelect').value;
+  const typeFilter = document.getElementById('reportTypeSelect').value;
   const all = STATE?.borrowers || [];
   const rows = all.filter(b => {
     const bGroup = String(b['Group']||'Teachers').trim().toLowerCase();
     const matchesGroup = bGroup === group.toLowerCase();
     const matchesStatus = statusFilter === 'paid' ? (b.status === 'Paid' || b.status === 'Renewed') : (b.status !== 'Paid' && b.status !== 'Renewed');
-    return matchesGroup && matchesStatus;
+    return matchesGroup && matchesStatus && (!typeFilter || loanTypeLabel(b) === typeFilter);
   });
 
   // Keep every household together: the main borrower first, then each Ride On
@@ -47,7 +48,7 @@ document.getElementById('reportFilterForm')?.addEventListener('submit', (e)=>{
   const company = ((STATE?.settings && STATE.settings.CompanyName) || "Manalo's Lending Corporation").toUpperCase();
   document.getElementById('reportCompanyName').textContent = `${company} - ${group.toUpperCase()}`;
   document.getElementById('reportSubtitle').textContent =
-    `Summary of ${statusFilter==='paid'?'Paid':'Active'} Loans | Generated on ${fmtDate(new Date().toISOString().slice(0,10))}`;
+    `${group}, ${typeFilter || 'All Loan Types'}, ${statusFilter==='paid'?'Paid':'Active'} Loans | Generated on ${fmtDate(new Date().toISOString().slice(0,10))}`;
 
   const tbody = document.querySelector('#reportTable tbody');
   const out = [];
@@ -57,7 +58,7 @@ document.getElementById('reportFilterForm')?.addEventListener('submit', (e)=>{
     <tr>
       <td>${i === 0 ? formatBorrowerId(b) : ''}</td>
       <td${isRideOn ? ' style="padding-left:14px;"' : ''}>${b['Last Name']}, ${b['First Name']}</td>
-      <td>${b['Loan Type']}</td>
+      <td>${loanTypeLabel(b)}</td>
       <td>${fmt(b['Loan Amount'])}</td>
       <td>${fmtDate(b['Release Date'])}</td>
       <td>${fmtDate(b.maturityDate)}</td>

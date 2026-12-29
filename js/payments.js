@@ -26,7 +26,7 @@ function renderPaymentBorrowerResults(query){
   const matches = [...byId.values()].slice(0,25);
   box.innerHTML = matches.length
     ? matches.map(rows => { const b = rows[0];
-        const types = rows.map(r => r['Loan Type']).join(', ');
+        const types = rows.map(loanTypeLabel).join(', ');
         return `<div class="item" data-id="${b['Borrower ID']}" data-loantype="${(rows.length===1 ? b['Loan Type'] : '').replace(/"/g,'&quot;')}">${b['Borrower ID']} — ${b['Last Name']}, ${b['First Name']} (${types})</div>`; }).join('')
     : `<div class="item" style="color:var(--muted);cursor:default;">No matches</div>`;
   box.classList.add('show');
@@ -67,38 +67,28 @@ function payableLoans(householdId){
  *  with no schedule (Add-on, Bonus, Other Loan) get a single "pay any amount" line. */
 function payLinesFor(m){
   const t = m['Loan Type'], today = todayISO();
-  const base = { borrowerId: m['Borrower ID'], name: `${m['Last Name']}, ${m['First Name']}`, loanType: t };
+  const base = { borrowerId: m['Borrower ID'], name: `${m['Last Name']}, ${m['First Name']}`, loanType: t, typeLabel: loanTypeLabel(m) };
   const lines = [];
   if(t === 'Regular Loan' || t === 'Amortized Loan'){
-    const rows = m.dueSchedule || [];
-    const anyDue = rows.some(r => r.date <= today);
-    let nextTicked = false;
-    rows.forEach(r => {
-      const due = r.date <= today;
-      // Pre-tick what is due now (or, if nothing is due yet, just the next one).
-      const tick = due || (!anyDue && !nextTicked);
-      if(!due && !anyDue) nextTicked = true;
-      lines.push(Object.assign({}, base, { dueDate: r.date, label: fmtDate(r.date), amount: r.amount, paid: r.paid, remaining: r.remaining, overdue: due && r.date < today, checked: tick, pay: tick ? r.remaining : '' }));
+    // Only what is still unpaid. Nothing is pre-ticked: staff tick what is being paid now.
+    (m.dueSchedule || []).filter(r => r.remaining > 0).forEach(r => {
+      lines.push(Object.assign({}, base, { dueDate: r.date, label: fmtDate(r.date), remaining: r.remaining, overdue: r.date < today, checked: false, pay: '' }));
     });
     if(t === 'Amortized Loan'){
-      lines.push(Object.assign({}, base, { dueDate: 'PRINCIPAL', label: 'Principal payment (optional)', amount: null, paid: 0, remaining: Number(m.balance) || 0, principal: true, checked: false, pay: '' }));
+      lines.push(Object.assign({}, base, { dueDate: 'PRINCIPAL', label: 'Principal payment (optional)', remaining: Number(m.balance) || 0, principal: true, checked: false, pay: '' }));
     }
   } else {
     const bal = Number(m.balance) || 0;
-    const dueNow = ['Past Due','Due Today','Partially Paid'].indexOf(m.status) !== -1;
     const label = t === 'Other Loan' ? 'Balance' : (m.nextDue ? 'Due ' + fmtDate(m.nextDue) : 'Balance');
-    lines.push(Object.assign({}, base, { dueDate: '', label, amount: bal, paid: 0, remaining: bal, free: true, loanStatus: m.status, checked: dueNow && t !== 'Other Loan', pay: (dueNow && t !== 'Other Loan') ? bal : '' }));
+    if(bal > 0) lines.push(Object.assign({}, base, { dueDate: '', label, remaining: bal, free: true, loanStatus: m.status, checked: false, pay: '' }));
   }
   return lines;
 }
 
-/** Status shown for a line: what it WOULD be once the entered payment is recorded. */
+/** Current state of an unpaid line (ticking it does not record anything yet). */
 function payLineStatus(l){
-  const amt = Number(l.pay) || 0;
-  if(l.principal) return (l.checked && amt > 0) ? 'Paid' : '';
-  if(l.checked && amt > 0) return amt >= l.remaining - 0.005 ? 'Paid' : 'Partial';
+  if(l.principal) return '';
   if(l.free) return l.loanStatus === 'Active' ? 'Open' : (l.loanStatus || 'Open');
-  if(l.paid > 0) return 'Partial';
   return l.overdue ? 'PAST DUE' : (l.dueDate <= todayISO() ? 'DUE' : 'Upcoming');
 }
 const payStatusClass = st => ({ 'Paid':'status-Active', 'Partial':'status-Nearly-Due', 'PAST DUE':'status-Past-Due', 'Past Due':'status-Past-Due', 'DUE':'status-Nearly-Due', 'Due Today':'status-Nearly-Due', 'Partially Paid':'status-Nearly-Due' }[st] || 'status-Active');
@@ -116,17 +106,17 @@ function renderPayLines(){
   payLines.forEach((l, i) => {
     const k = l.borrowerId + '|' + l.loanType;
     let g = groups.find(x => x.k === k);
-    if(!g){ g = { k, name: l.name, loanType: l.loanType, items: [] }; groups.push(g); }
+    if(!g){ g = { k, name: l.name, loanType: l.typeLabel, items: [] }; groups.push(g); }
     g.items.push(i);
   });
   body.innerHTML = groups.map(g => `
     <div class="pay-loan">
       <div class="pay-loan-head"><b>${g.name}</b> — ${g.loanType}</div>
       <div class="pay-scroll"><table class="pay-table">
-        <thead><tr><th></th><th>Due Date</th><th class="amt">Amount</th><th class="amt">Payment</th><th>Status</th></tr></thead>
+        <thead><tr><th></th><th>Due Date</th><th class="amt">Unpaid</th><th class="amt">Payment</th><th>Status</th></tr></thead>
         <tbody>${g.items.map(i => {
           const l = payLines[i], st = payLineStatus(l);
-          const amountCell = l.amount === null ? '' : fmt(l.amount) + (l.paid > 0 && !l.free ? `<div class="pay-sub">${fmt(l.paid)} already paid</div>` : '');
+          const amountCell = l.principal ? '' : fmt(l.remaining);
           return `<tr data-i="${i}">
             <td><input type="checkbox" class="pay-check" ${l.checked ? 'checked' : ''}></td>
             <td>${l.label}</td>
@@ -156,22 +146,14 @@ document.getElementById('payLoansBody').addEventListener('change', e => {
   inp.disabled = !cb.checked;
   if(cb.checked && (l.pay === '' || !(Number(l.pay) > 0)) && !l.principal){ l.pay = l.remaining; inp.value = l.remaining; }
   if(!cb.checked){ inp.value = ''; l.pay = ''; }
-  refreshPayRow(tr, l);
   updatePayTotal();
 });
 document.getElementById('payLoansBody').addEventListener('input', e => {
   const inp = e.target.closest('.pay-input'); if(!inp) return;
   const tr = inp.closest('tr'), l = payLines[Number(tr.dataset.i)];
   l.pay = inp.value === '' ? '' : Number(inp.value);
-  refreshPayRow(tr, l);
   updatePayTotal();
 });
-function refreshPayRow(tr, l){
-  const st = payLineStatus(l);
-  const pill = tr.querySelector('.pay-status');
-  pill.textContent = st;
-  pill.className = 'status-pill ' + payStatusClass(st) + ' pay-status';
-}
 
 function selectPaymentBorrower(id, loanType){
   const b = findLoanRow(id, loanType);
@@ -282,6 +264,7 @@ document.getElementById('paymentForm').addEventListener('submit', async (e)=>{
     });
     if(out && out.success){
       showToast(out.queued ? SAVED_OFFLINE_MSG : 'Payment recorded successfully.');
+      if(!out.queued) markLinesPaid(ticked);   // offline entries are already applied
       payLines = [];
       document.getElementById('payLoansWrap').style.display = 'none';
       e.target.reset();
@@ -295,6 +278,20 @@ document.getElementById('paymentForm').addEventListener('submit', async (e)=>{
     }
   } finally { btn.disabled = false; }
 });
+
+/** Hides what was just paid right away, without waiting for the server reload. */
+function markLinesPaid(lines){
+  lines.forEach(l => {
+    const loan = (STATE?.borrowers||[]).find(b => isPayOpen(b) && String(b['Borrower ID']) === String(l.borrowerId) && b['Loan Type'] === l.loanType);
+    if(!loan) return;
+    const amt = roundMoney(l.pay);
+    if(l.dueDate && l.dueDate !== 'PRINCIPAL'){
+      (loan.dueSchedule || []).forEach(r => { if(r.date === l.dueDate) r.remaining = roundMoney(r.remaining - amt); });
+    } else {
+      loan.balance = roundMoney(loan.balance - amt);
+    }
+  });
+}
 
 function showGroupReceipt(out){
   const companyName = (STATE?.settings && STATE.settings.CompanyName) || "Manalo's Lending Corporation Inc.";

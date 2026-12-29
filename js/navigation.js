@@ -9,13 +9,8 @@ document.querySelectorAll('nav.tabbar button[data-tab]').forEach(btn=>{
     btn.classList.add('active');
     document.getElementById('tab-'+btn.dataset.tab).classList.add('active');
     if(btn.dataset.tab === 'logs') loadLogs();
-    toggleHomeOnlyActions(btn.dataset.tab === 'home');
   });
 });
-
-function toggleHomeOnlyActions(show){
-  document.querySelectorAll('.home-only-action').forEach(el => el.style.display = show ? '' : 'none');
-}
 
 function focusActiveBorrowers(){
   const el = document.getElementById('activeBorrowersSection');

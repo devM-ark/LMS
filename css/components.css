@@ -95,11 +95,12 @@ form.grid-2 .note{grid-column:1/-1;}
 .stack-label{display:block;font-family:Arial,sans-serif;font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);grid-row:2;}
 .stack-label select{display:block;width:100%;margin-top:5px;font-family:Arial,sans-serif;padding:10px 34px 10px 12px;border:1px solid var(--line);border-radius:4px;font-size:.9rem;background-color:#fff;transition:border-color .15s,box-shadow .15s;}
 .stack-label select:focus{outline:none;border-color:var(--navy);box-shadow:0 0 0 3px rgba(0,99,142,.15);}
-.rf-group{grid-column:1;}
-.rf-status{grid-column:2;}
-.rf-month{grid-column:3;}
-.rf-year{grid-column:4;}
-.rf-btn-borrowers, .rf-btn-collections{grid-row:3;justify-self:center;}
+.rf-type{grid-column:1/3;grid-row:3;}
+.rf-group{grid-column:1;grid-row:2;}
+.rf-status{grid-column:2;grid-row:2;}
+.rf-month{grid-column:3;grid-row:2;}
+.rf-year{grid-column:4;grid-row:2;}
+.rf-btn-borrowers, .rf-btn-collections{grid-row:4;justify-self:center;}
 .rf-btn-borrowers{grid-column:1/3;}
 .rf-btn-collections{grid-column:3/5;}
 
