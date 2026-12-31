@@ -56,6 +56,35 @@ document.addEventListener('keydown', (e)=>{
 // Matches "Bonus Loan", "Year-End Bonus Loan", "Mid-Year Bonus Loan", or any
 // other Bonus Loan variant configured in Settings — loan type names come
 // from whatever's in the LoanTypes sheet, so this can't be a strict match.
+/* ---------- 100 rows per page ---------- */
+const PAGE_SIZE = 100;
+const pageState = {};
+/** Returns the current page of items. A new search or sort (signature) goes back to page 1. */
+function paginate(key, items, signature, tableId, redraw){
+  const st = pageState[key] || (pageState[key] = { page: 1, sig: signature });
+  if(st.sig !== signature){ st.page = 1; st.sig = signature; }
+  const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  st.page = Math.min(st.page, pages);
+  drawPager(tableId, st.page, pages, p => { st.page = p; redraw(); });
+  return items.slice((st.page - 1) * PAGE_SIZE, st.page * PAGE_SIZE);
+}
+function drawPager(tableId, page, pages, go){
+  const table = document.getElementById(tableId);
+  let el = document.getElementById(tableId + 'Pager');
+  if(!el){
+    el = document.createElement('div');
+    el.id = tableId + 'Pager';
+    el.className = 'no-print';
+    el.style.cssText = 'display:flex;gap:12px;justify-content:center;align-items:center;margin-top:10px;';
+    table.after(el);
+  }
+  el.style.display = pages > 1 ? 'flex' : 'none';
+  el.innerHTML = `<button class="btn small ghost" type="button"${page<=1?' disabled':''}>‹ Prev</button><span>Page ${page} of ${pages}</span><button class="btn small ghost" type="button"${page>=pages?' disabled':''}>Next ›</button>`;
+  const [prev, next] = el.querySelectorAll('button');
+  prev.onclick = () => go(page - 1);
+  next.onclick = () => go(page + 1);
+}
+function isInterestLoan(t){ return t === 'Amortized Loan' || t === 'Add-on Diminishing'; }
 function loanTypeLabel(b){
   const t = b['Loan Type'], p = b['Bonus Period'];
   return isBonusLoanType(t) && p && !t.includes(p) ? `Bonus Loan (${p})` : t;

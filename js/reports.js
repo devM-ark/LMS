@@ -282,7 +282,7 @@ document.getElementById('renewLoanForm').addEventListener('submit', async (e)=>{
 function renderActiveBorrowerCards(){
   const el = document.getElementById('activeBorrowerCards');
   if(!el) return;
-  const groups = ['Teachers','Tiaong','Candelaria','Sta. Rosa','Santa Cruz'];
+  const groups = ['Teachers','Tiaong','Candelaria','Sta. Rosa','Santa Cruz','Other'];
   const isActive = b => !b['Renewed To'] && b.status !== 'Paid' && b.status !== 'Renewed';
   const isRideOn = b => b['Household ID'] && String(b['Household ID']) !== String(b['Borrower ID']);
   const main = {}, ride = {};

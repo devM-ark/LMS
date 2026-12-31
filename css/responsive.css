@@ -113,3 +113,27 @@
   .report-table col{ width:auto !important; }
   .report-table td, .report-table th{ white-space:nowrap; overflow:visible; text-overflow:clip; }
 }
+
+/* Update notes bell */
+#notesBtn{position:relative;}
+#notesDot{position:absolute;top:1px;right:1px;width:8px;height:8px;border-radius:50%;background:#D64541;}
+#notesPanel{position:fixed;top:60px;right:10px;width:min(320px,calc(100vw - 20px));max-height:70vh;overflow:auto;z-index:60;background:#fff;color:#1F2D33;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.2);padding:14px;font-family:Arial,sans-serif;font-size:.8rem;text-align:left;text-transform:none;}
+#notesPanel .note-version{font-weight:700;margin-top:10px;}
+#notesPanel ul{margin:4px 0 0;padding-left:18px;}
+#navToggle{display:none;}
+@media print{ #navToggle, #notesPanel{display:none !important;} }
+
+/* Phones: bottom menu, icons only */
+@media screen and (max-width:720px){
+  .app{margin-left:0;padding-bottom:calc(110px + env(safe-area-inset-bottom,0px));}
+  nav.tabbar{top:auto;right:0;bottom:0;left:0;width:auto;flex-direction:row;justify-content:space-around;padding:0 0 env(safe-area-inset-bottom,0px);}
+  nav.tabbar button{flex:1;justify-content:center;font-size:0;gap:0;padding:15px 0;min-width:0;}
+  nav.tabbar button svg{width:22px;height:22px;}
+  nav.tabbar .dot{right:0;bottom:auto;width:auto;height:3px;}
+  nav.tabbar .sidebar-banner, nav.tabbar .sidebar-footer{display:none;}
+  #navToggle{display:block;position:fixed;right:10px;bottom:calc(60px + env(safe-area-inset-bottom,0px));width:38px;height:38px;border-radius:50%;border:none;background:#1F3A4A;color:#fff;z-index:40;box-shadow:0 2px 8px rgba(0,0,0,.3);}
+  nav.tabbar[style*="none"] + #navToggle{display:none;}
+  body.nav-hidden nav.tabbar{display:none !important;}
+  body.nav-hidden .app{padding-bottom:60px;}
+  body.nav-hidden #navToggle{bottom:calc(12px + env(safe-area-inset-bottom,0px));}
+}

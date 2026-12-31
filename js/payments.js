@@ -69,12 +69,12 @@ function payLinesFor(m){
   const t = m['Loan Type'], today = todayISO();
   const base = { borrowerId: m['Borrower ID'], name: `${m['Last Name']}, ${m['First Name']}`, loanType: t, typeLabel: loanTypeLabel(m) };
   const lines = [];
-  if(t === 'Regular Loan' || t === 'Amortized Loan'){
+  if(t === 'Regular Loan' || isInterestLoan(t)){
     // Only what is still unpaid. Nothing is pre-ticked: staff tick what is being paid now.
     (m.dueSchedule || []).filter(r => r.remaining > 0).forEach(r => {
       lines.push(Object.assign({}, base, { dueDate: r.date, label: fmtDate(r.date), remaining: r.remaining, overdue: r.date < today, checked: false, pay: '' }));
     });
-    if(t === 'Amortized Loan'){
+    if(isInterestLoan(t)){
       lines.push(Object.assign({}, base, { dueDate: 'PRINCIPAL', label: 'Principal payment (optional)', remaining: Number(m.balance) || 0, principal: true, checked: false, pay: '' }));
     }
   } else {
@@ -463,7 +463,9 @@ function renderPaymentsTable(){
     visible = sortRows(visible, paymentsSort.key, paymentsSort.dir, kind);
   }
   updateSortHeaderClasses('payments', paymentsSort.key, paymentsSort.dir);
-  ptbody.innerHTML = visible.length ? visible.map(p=>`
+  const total = visible.length;
+  visible = paginate('payments', visible, q + paymentsSort.key + paymentsSort.dir, 'paymentsTable', renderPaymentsTable);
+  ptbody.innerHTML = total ? visible.map(p=>`
     <tr>
       <td>${fmtDate(p['Payment Date'])}</td>
       <td>${p['Borrower Name'] || p['Borrower ID']}</td>

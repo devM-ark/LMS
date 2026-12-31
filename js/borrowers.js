@@ -67,7 +67,10 @@ function renderBorrowersTable(){
 
   const householdsSeen = new Set();
   const rowsHtml = [];
-  visibleBorrowers.forEach(b => {
+  // One page = 100 borrowers/groups, so a group is never split across pages.
+  const keyOf = x => String(x['Household ID'] || x['Borrower ID']);
+  const pageKeys = new Set(paginate('masterlist', [...new Set(visibleBorrowers.map(keyOf))], q + masterlistSort.key + masterlistSort.dir, 'masterlistTable', () => renderBorrowersTable()));
+  visibleBorrowers.filter(x => pageKeys.has(keyOf(x))).forEach(b => {
     const householdId = b['Household ID'] || b['Borrower ID'];
     const key = String(householdId);
     if(householdsSeen.has(key)) return;
@@ -82,9 +85,9 @@ function renderBorrowersTable(){
     const main = members.find(x => String(x['Borrower ID']) === key) || members[0];
     const isRealHousehold = new Set(members.map(x => String(x['Borrower ID']))).size > 1;
     const combinedDue = members
-      .filter(x => x['Loan Type']==='Regular Loan' || x['Loan Type']==='Amortized Loan')
+      .filter(x => x['Loan Type']==='Regular Loan' || isInterestLoan(x['Loan Type']))
       .reduce((s,x) => s + (Number(x.cutoffAmountDue)||0), 0);
-    const priorityOrder = ['Past Due','Partially Paid','Due Today','Nearly Due','Eligible for Renewal','Active','Paid','Renewed'];
+    const priorityOrder = ['Past Due','Partially Paid','Due Today','Nearly Due','Unpaid','Eligible for Renewal','Active','Paid','Renewed'];
     const worst = members.reduce((acc,x) => priorityOrder.indexOf(x.status) < priorityOrder.indexOf(acc) ? x.status : acc, members[0].status);
     const earliestDue = members.filter(x => x.nextDue).map(x => x.nextDue).sort()[0];
     const isExpanded = expandedHouseholds.has(key);
@@ -179,13 +182,14 @@ function refreshLoanAmountField(){
   const isOther = type === 'Other Loan';
   const amtLabel = document.getElementById('loanAmountLabelText');
   if(amtLabel) amtLabel.textContent = isOther ? 'Balance Amount' : 'Loan Amount';
-  if(type === 'Add-on Diminishing' || isOther){
+  if(isOther){
     wrap.innerHTML = `<input name="Loan Amount" id="borrowerLoanAmountInput" type="number" min="0" step="any" required placeholder="${isOther ? 'Enter the balance amount' : 'Enter the principal amount'}">`;
   } else {
-    const tiers = getAmountTiersForType(type, group);
+    let tiers = getAmountTiersForType(type, group);
+    if(type === 'Add-on Diminishing') tiers = getAmountTiersForType('Amortized Loan', group);
     if(tiers.length){
-      wrap.innerHTML = `<select name="Loan Amount" id="borrowerLoanAmountInput" required>${tiers.map(t=>`<option value="${t}">₱${t.toLocaleString()}</option>`).join('')}${(type === 'Amortized Loan' || isBonusLoanType(type)) ? '<option value="other">Other amount…</option>' : ''}</select>`
-        + ((type === 'Amortized Loan' || isBonusLoanType(type)) ? '<input id="borrowerOtherAmount" type="number" min="1" step="any" placeholder="Enter the amount" style="display:none;margin-top:6px;">' : '');
+      wrap.innerHTML = `<select name="Loan Amount" id="borrowerLoanAmountInput" required>${tiers.map(t=>`<option value="${t}">₱${t.toLocaleString()}</option>`).join('')}${(isInterestLoan(type) || isBonusLoanType(type)) ? '<option value="other">Other amount…</option>' : ''}</select>`
+        + ((isInterestLoan(type) || isBonusLoanType(type)) ? '<input id="borrowerOtherAmount" type="number" min="1" step="any" placeholder="Enter the amount" style="display:none;margin-top:6px;">' : '');
     } else {
       wrap.innerHTML = `<input name="Loan Amount" id="borrowerLoanAmountInput" type="number" required placeholder="No preset tiers — add one in Settings, or enter manually">`;
     }
@@ -223,7 +227,7 @@ function refreshLoanAmountField(){
   const scheduleWrap = document.getElementById('paymentScheduleFieldWrap');
   const scheduleSelect = document.getElementById('borrowerPaymentScheduleSelect');
   const groupSel2 = document.getElementById('borrowerGroupSelect');
-  const scheduled = type === 'Regular Loan' || type === 'Amortized Loan';
+  const scheduled = type === 'Regular Loan' || isInterestLoan(type);
   if(scheduled){
     scheduleWrap.style.display = '';
     scheduleSelect.disabled = false;
@@ -248,7 +252,7 @@ function refreshLoanAmountField(){
   // Amortized Loan has no term (it runs until the principal is paid) and Other Loan has no schedule at all.
   const termWrap = document.getElementById('termFieldWrap');
   const termInput0 = document.getElementById('borrowerTermInput');
-  const noTerm = type === 'Amortized Loan' || isOther;
+  const noTerm = isInterestLoan(type) || isOther;
   termWrap.style.display = noTerm ? 'none' : '';
   termInput0.disabled = noTerm;
   if(noTerm) termInput0.value = '';
@@ -287,7 +291,7 @@ function refreshLoanTypeOptionsForGroup(){
   } else {
     // No rate table configured yet — sensible fallback defaults.
     names = group === 'Teachers'
-      ? ['Regular Loan','Amortized Loan']
+      ? ['Regular Loan','Amortized Loan','Add-on Diminishing']
       : ['Regular Loan'];
   }
   // Fixed list and order. Regular / Amortized depend on the group's rate table;
@@ -295,7 +299,7 @@ function refreshLoanTypeOptionsForGroup(){
   const bonusName = p => names.find(n => isBonusLoanType(n) && n.includes(p))
     || names.find(n => isBonusLoanType(n) && !/Mid-Year|Year-End/.test(n)) || 'Bonus Loan';
   const options = [
-    ...['Regular Loan','Amortized Loan'].filter(n => names.includes(n)).map(n => ({ value: n, text: n, period: '' })),
+    ...['Regular Loan','Amortized Loan','Add-on Diminishing'].filter(n => names.includes(n) || (n === 'Add-on Diminishing' && names.includes('Amortized Loan'))).map(n => ({ value: n, text: n === 'Add-on Diminishing' ? 'Add-On Diminishing Loan' : n, period: '' })),
     ...['Mid-Year','Year-End'].map(p => ({ value: bonusName(p), text: `Bonus Loan (${p})`, period: p })),
     { value: 'Other Loan', text: 'Other Loan', period: '' }
   ];
@@ -324,10 +328,10 @@ function updateCutoffAuto(){
   if(labelText) labelText.textContent = 'Amount per Cutoff' + autoSuffix();
 
   // Add-on Diminishing and Bonus Loan have no per-cutoff amount, so that box stays locked for everyone.
-  const noCutoffAmount = type === 'Add-on Diminishing' || isBonusLoanType(type);
+  const noCutoffAmount = isBonusLoanType(type);
   cutoffInput.readOnly = !isAdmin() || noCutoffAmount;
   cutoffInput.style.background = cutoffInput.readOnly ? '#EEF3F5' : '';
-  if(type === 'Add-on Diminishing' || type === 'Other Loan'){
+  if(type === 'Other Loan'){
     cutoffInput.value = '';
     cutoffInput.placeholder = 'N/A';
     return;
@@ -343,10 +347,10 @@ function updateCutoffAuto(){
   }
 
   const match = (STATE?.loanTypes||[]).find(lt =>
-    lt.LoanType === type && Number(lt.AmountTier) === amt && (!lt.Group || lt.Group === group || lt.Group === 'Both'));
+    lt.LoanType === (type === 'Add-on Diminishing' ? 'Amortized Loan' : type) && Number(lt.AmountTier) === amt && (!lt.Group || lt.Group === group || lt.Group === 'Both'));
 
   const schedMonthly = document.getElementById('borrowerPaymentScheduleSelect')?.value === 'Monthly';
-  if(type === 'Amortized Loan'){
+  if(isInterestLoan(type)){
     // Uses the configured rate for this tier (Amount Per Cutoff, or Amount Per Month on the
     // Monthly schedule). Falls back to 2.5% of principal per cutoff (5% per month) only if no
     // rate is configured. Amortized has no term, so nothing is filled in for it.
@@ -418,7 +422,7 @@ document.getElementById('borrowerForm').addEventListener('submit', async (e)=>{
     const out = await postAction('addBorrower', {data});
     if(out){
       showToast(out.queued ? SAVED_OFFLINE_MSG : 'Borrower added successfully.');
-      if(data['Loan Type'] === 'Add-on Diminishing' || data['Loan Type'] === 'Amortized Loan'){
+      if(isInterestLoan(data['Loan Type'])){
         showAddOnDiminishingNotice(data);
       }
       e.target.reset();
@@ -477,6 +481,10 @@ function openEdit(id, loanType, row){
   // else is silently rejected and the field just shows empty.
   form['Release Date'].value = b['Release Date'] ? String(b['Release Date']).slice(0, 10) : '';
   refreshEditLoanAmountField(b);
+  document.getElementById('addPrincipalBox').style.display = isInterestLoan(b['Loan Type']) && b.status !== 'Paid' ? '' : 'none';
+  document.getElementById('addPrincipalAmount').value = '';
+  document.getElementById('addPrincipalDate').value = todayISO();
+  document.getElementById('addPrincipalInfo').textContent = 'Principal balance now: ' + fmt(b.balance);
   openModal('editModal');
 }
 
@@ -716,4 +724,16 @@ async function showSOA(id, loanType, row){
 document.getElementById('borrowerSearchInput')?.addEventListener('input', (e)=>{
   borrowerSearchQuery = e.target.value;
   renderBorrowersTable();
+});
+
+document.getElementById('addPrincipalBtn')?.addEventListener('click', async e => {
+  const amount = Number(document.getElementById('addPrincipalAmount').value);
+  const date = document.getElementById('addPrincipalDate').value;
+  const b = (STATE?.borrowers||[]).find(x => x._row === editingRow);
+  if(!b || !(amount > 0) || !date){ alert('Enter the amount to add and the date.'); return; }
+  if(!confirm(`Add ${fmt(amount)} to the principal of ${b['Last Name']}, ${b['First Name']}?`)) return;
+  e.target.disabled = true;
+  const out = await postAction('addPrincipal', { borrowerId: b['Borrower ID'], row: b._row, amount, date });
+  e.target.disabled = false;
+  if(out){ showToast('Principal added.'); closeModal('editModal'); loadData(); }
 });

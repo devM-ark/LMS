@@ -189,7 +189,7 @@ function importCsv(fileInputId, action){
   reader.readAsText(file);
 }
 
-async function loadLogs(){
+async function loadLogs(page){
   const tbody = document.querySelector('#logsTable tbody');
   if(!tbody) return;
   tbody.innerHTML = `<tr><td colspan="3" class="empty">Loading…</td></tr>`;
@@ -198,11 +198,12 @@ async function loadLogs(){
     return;
   }
   try{
-    const res = await fetch(API_URL, {method:'POST', body: authBody({action:'getLogs'})});
+    const res = await fetch(API_URL, {method:'POST', body: authBody({action:'getLogs', page: page || 1})});
     const out = await res.json();
     if(out.auth){ sessionExpired(); return; }
     if(out.error){ tbody.innerHTML = `<tr><td colspan="3" class="empty">${out.error}</td></tr>`; return; }
-    const logs = Array.isArray(out) ? out : [];
+    const logs = out.logs || [];
+    drawPager('logsTable', out.page || 1, out.pages || 1, loadLogs);
     tbody.innerHTML = logs.length ? logs.map(l => `
       <tr><td>${l.user}</td><td>${l.activity}</td><td>${l.timestamp}</td></tr>
     `).join('') : `<tr><td colspan="3" class="empty">No activity recorded yet</td></tr>`;

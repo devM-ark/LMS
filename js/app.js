@@ -228,7 +228,7 @@ function render(){
 
   const ltbody = document.querySelector('#loanTypesTable tbody');
   if(ltbody){
-    const loanTypes = (STATE.loanTypes || []).filter(lt => lt.LoanType !== 'Add-on Diminishing');
+    const loanTypes = STATE.loanTypes || [];
     ltbody.innerHTML = loanTypes.length ? loanTypes.map(lt => `      <tr>
         <td>${lt.LoanTypeKey}</td><td>${lt.LoanType}</td><td>${lt.Group ?? ''}</td><td>${lt.AmountTier ?? ''}</td>
         <td>${lt.AddOnRate ?? ''}</td><td>${lt.TermMonths ?? ''}</td>
