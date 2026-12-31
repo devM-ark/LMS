@@ -88,6 +88,7 @@ form.grid-2 button{grid-column:1/-1;justify-self:end;min-width:180px;}
 #staffForm button[type=submit]{justify-self:center;}
 form.grid-2 .err{grid-column:1/-1;}
 form.grid-2 .note{grid-column:1/-1;}
+#editForm button, #addPrincipalBox button{justify-self:center;width:200px;max-width:100%;}
 .reports-filters{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 18px;margin-bottom:20px;}
 .reports-filters .btn{grid-column:1/-1;justify-self:center;}
 @media (max-width:700px){

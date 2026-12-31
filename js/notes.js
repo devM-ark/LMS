@@ -1,14 +1,14 @@
 // What's new. Add the newest version at the TOP; the app shows the first 3.
 const PATCH_NOTES = [
-  { version: '26.41', items: [
+  { version: '26.42', items: [
     'Admins can now view the Logs.',
   ]},
-  { version: '26.40', items: [
+  { version: '26.41', items: [
     'Amortized and Add-On Diminishing: interest is 2.5% per cutoff or 5% monthly of the principal balance.',
     'Paying principal: Amortized recalculates after 3 months. Add-On recalculates at the next cutoff.',
-    'Adding principal: counts from the next due date.',
+    'Adding principal: counts from the next due date.'
   ]},
-  { version: '26.39', items: [
+  { version: '26.40', items: [
     'Add-On Diminishing Loan is back.',
     '“Add to Principal” added for Amortized and Add-On loans.'
   ]}

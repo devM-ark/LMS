@@ -684,7 +684,7 @@
   <div class="modal">
     <button class="modal-close" onclick="closeModal('editModal')"><svg viewBox="0 0 24 24"><path d="M18.3 5.71a1 1 0 0 0-1.41 0L12 10.59 7.11 5.7A1 1 0 0 0 5.7 7.11L10.59 12l-4.89 4.89a1 1 0 1 0 1.41 1.41L12 13.41l4.89 4.89a1 1 0 0 0 1.41-1.41L13.41 12l4.89-4.89a1 1 0 0 0 0-1.4z"/></svg></button>
     <h3>Edit Borrower</h3>
-    <form class="stack" id="editForm" style="border:none;padding:0;">
+    <form class="stack grid-2" id="editForm" style="border:none;padding:0;">
       <input type="hidden" name="Borrower ID">
       <label>Last Name<input name="Last Name" required></label>
       <label>First Name<input name="First Name" required></label>
@@ -694,16 +694,16 @@
       <label>Amount per Cutoff<input name="Amount/Cut-off" readonly style="background:#EEF3F5;cursor:not-allowed;"></label>
       <label>Release Date<input name="Release Date" type="date" readonly style="background:#EEF3F5;cursor:not-allowed;"></label>
       <label>Contact Number<input name="Contact Number"></label>
-      <label>Address<input name="Address"></label>
+      <label style="grid-column:1/-1;">Address<input name="Address"></label>
       <button class="btn gold" type="submit">Save Changes</button>
     </form>
-      <div id="addPrincipalBox" style="margin-top:16px;">
-        <h3>Add to Principal</h3>
+      <form class="stack grid-2" id="addPrincipalBox" style="border:none;padding:0;margin-top:16px;" onsubmit="return false;">
+        <h3 style="grid-column:1/-1;margin:0;">Add to Principal</h3>
         <div class="note" id="addPrincipalInfo"></div>
         <label>Amount to add<input type="number" min="1" step="any" id="addPrincipalAmount"></label>
         <label>Date<input type="date" id="addPrincipalDate"></label>
         <button class="btn gold" type="button" id="addPrincipalBtn">Add Principal</button>
-      </div>
+      </form>
   </div>
 </div>
 

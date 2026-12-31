@@ -8,7 +8,7 @@
  * When you deploy a new version of the app, change VERSION below so every
  * device picks up the new files.
  */
-const VERSION = '26.41';   // <-- the ONLY place to change the version
+const VERSION = '26.42';   // <-- the ONLY place to change the version
 const CACHE = 'lms-' + VERSION;
 const CORE = ['./', './index.html', './sw.js', './js/notes.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
