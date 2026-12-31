@@ -63,6 +63,16 @@ function renderBorrowersTable(){
     const kind = masterlistSort.key === 'cutoffAmountDue' ? 'number' : (masterlistSort.key === 'nextDue' ? 'date' : (masterlistSort.key === 'Borrower ID' ? 'number' : 'text'));
     visibleBorrowers = sortRows(visibleBorrowers, masterlistSort.key, masterlistSort.dir, kind);
   }
+  // Name / ID order: a group is placed by its MAIN borrower (the name shown on its row),
+  // not by whichever member happens to come first alphabetically.
+  if(masterlistSort.key === 'name' || masterlistSort.key === 'Borrower ID'){
+    const houseOf = x => String(x['Household ID'] || x['Borrower ID']);
+    const houses = new Map();
+    visibleBorrowers.forEach(x => { const k = houseOf(x); if(!houses.has(k)) houses.set(k, []); houses.get(k).push(x); });
+    const mains = [...houses].map(([k, rows]) => rows.find(x => String(x['Borrower ID']) === k) || rows[0]);
+    visibleBorrowers = sortRows(mains, masterlistSort.key, masterlistSort.dir, masterlistSort.key === 'name' ? 'text' : 'number')
+      .flatMap(m => houses.get(houseOf(m)));
+  }
   updateSortHeaderClasses('masterlist', masterlistSort.key, masterlistSort.dir);
 
   const householdsSeen = new Set();
